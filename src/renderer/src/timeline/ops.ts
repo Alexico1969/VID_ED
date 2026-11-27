@@ -6,7 +6,7 @@
  * them (trims, splits or removes what is underneath), like an NLE's default overwrite edit.
  */
 import type { MediaKind, Rational } from '@shared/media';
-import type { Clip, Timeline, Track, TrackKind, Us } from '@shared/timeline';
+import type { Clip, Marker, Timeline, Track, TrackKind, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
 import {
   clamp,
@@ -443,6 +443,164 @@ export function deleteClips(tl: Timeline, ids: readonly string[]): Timeline {
   return clips.length === tl.clips.length ? tl : { ...tl, clips };
 }
 
+// --- Markers -----------------------------------------------------------------------
+
+export const markersOf = (tl: Timeline): Marker[] =>
+  [...(tl.markers ?? [])].sort((a, b) => a.t - b.t);
+
+/** Adds a marker at `t` (on the frame grid); returns the timeline unchanged if one is there. */
+export function addMarker(
+  tl: Timeline,
+  t: Us,
+  newId: IdFactory = randomId,
+): { timeline: Timeline; markerId: string | null } {
+  const at = Math.max(0, quantize(t, tl.fps));
+  if ((tl.markers ?? []).some((m) => m.t === at)) return { timeline: tl, markerId: null };
+  const n = (tl.markers?.length ?? 0) + 1;
+  const marker: Marker = { id: newId(), t: at, label: `Marker ${n}` };
+  return { timeline: { ...tl, markers: [...(tl.markers ?? []), marker] }, markerId: marker.id };
+}
+
+export function updateMarker(
+  tl: Timeline,
+  id: string,
+  patch: Partial<Omit<Marker, 'id'>>,
+): Timeline {
+  const markers = tl.markers ?? [];
+  if (!markers.some((m) => m.id === id)) return tl;
+  return {
+    ...tl,
+    markers: markers.map((m) =>
+      m.id !== id
+        ? m
+        : {
+            ...m,
+            ...(patch.label !== undefined ? { label: patch.label.slice(0, 200) } : {}),
+            ...(patch.t !== undefined ? { t: Math.max(0, quantize(patch.t, tl.fps)) } : {}),
+          },
+    ),
+  };
+}
+
+export function removeMarker(tl: Timeline, id: string): Timeline {
+  const markers = (tl.markers ?? []).filter((m) => m.id !== id);
+  if (markers.length === (tl.markers ?? []).length) return tl;
+  const next: Timeline = { ...tl, markers };
+  if (markers.length === 0) delete next.markers;
+  return next;
+}
+
+// --- Ripple and roll ----------------------------------------------------------------
+
+/** Moves every clip on `trackId` that starts at or after `from` by `delta` (except `exceptId`). */
+function shiftLater(
+  clips: Clip[],
+  trackId: string,
+  from: Us,
+  delta: Us,
+  exceptId?: string,
+): Clip[] {
+  if (delta === 0) return clips;
+  return clips.map((c) =>
+    c.trackId === trackId && c.start >= from && c.id !== exceptId
+      ? { ...c, start: c.start + delta }
+      : c,
+  );
+}
+
+/**
+ * Deletes clips and closes the gaps they leave: later clips on the same track move left by
+ * each deleted clip's length. Other tracks are left alone.
+ */
+export function rippleDelete(tl: Timeline, ids: readonly string[]): Timeline {
+  const set = new Set(ids);
+  // Latest first, so earlier deletions don't change where later ones are.
+  const doomed = tl.clips.filter((c) => set.has(c.id)).sort((a, b) => b.start - a.start);
+  if (doomed.length === 0) return tl;
+  let clips = tl.clips.filter((c) => !set.has(c.id));
+  for (const d of doomed) clips = shiftLater(clips, d.trackId, clipEnd(d), -d.duration);
+  return { ...tl, clips };
+}
+
+/** Limits of how far a clip's edges can move within its source (timeline µs). */
+function sourceBounds(c: Clip) {
+  if (c.sourceDuration === null) return { earliestStart: -Infinity, latestEnd: Infinity };
+  const s = speedOf(c);
+  return {
+    earliestStart: Math.ceil(c.start - c.in / s),
+    latestEnd: Math.floor(c.start + (c.sourceDuration - c.in) / s),
+  };
+}
+
+/**
+ * Ripple trim: changes one edge and moves everything after the clip on its track by the same
+ * amount, so no gap opens and nothing is overwritten. Trimming the head keeps the clip where it
+ * is (its in point moves) and pulls the following clips along.
+ */
+export function rippleTrim(tl: Timeline, id: string, edge: Edge, delta: Us): Timeline {
+  const c = tl.clips.find((x) => x.id === id);
+  if (!c) return tl;
+  const frame = quantize(frameDuration(tl.fps), tl.fps) || 1;
+  const { earliestStart, latestEnd } = sourceBounds(c);
+  const end = clipEnd(c);
+
+  let next: Clip;
+  let shift: Us;
+  if (edge === 'end') {
+    const newEnd = Math.max(c.start + frame, Math.min(latestEnd, quantize(end + delta, tl.fps)));
+    next = trimTail(c, newEnd - c.start);
+    shift = newEnd - end;
+  } else {
+    // Removing d from the head; the clip stays at c.start.
+    const minD = Math.max(earliestStart - c.start, -Infinity);
+    const d = Math.min(c.duration - frame, Math.max(minD, quantize(delta, tl.fps)));
+    next = { ...trimHead(c, d), start: c.start };
+    shift = -d;
+  }
+  if (next.duration === c.duration && next.in === c.in) return tl;
+  const clips = shiftLater(
+    tl.clips.map((x) => (x.id === id ? next : x)),
+    c.trackId,
+    end,
+    shift,
+    id,
+  );
+  return { ...tl, clips };
+}
+
+/** The clip on the same track that touches `c` at `edge` (ends where it starts, or vice versa). */
+export function neighbourAt(tl: Timeline, c: Clip, edge: Edge): Clip | undefined {
+  return tl.clips.find(
+    (x) =>
+      x.id !== c.id &&
+      x.trackId === c.trackId &&
+      (edge === 'start' ? clipEnd(x) === c.start : x.start === clipEnd(c)),
+  );
+}
+
+/**
+ * Roll edit: moves the cut between two adjacent clips. The left clip's end and the right
+ * clip's start move together, so the timeline length doesn't change. Limited by both clips'
+ * media and a one-frame minimum on each side.
+ */
+export function rollEdit(tl: Timeline, leftId: string, rightId: string, delta: Us): Timeline {
+  const left = tl.clips.find((x) => x.id === leftId);
+  const right = tl.clips.find((x) => x.id === rightId);
+  if (!left || !right || clipEnd(left) !== right.start || left.trackId !== right.trackId) return tl;
+  const frame = quantize(frameDuration(tl.fps), tl.fps) || 1;
+  const cut = right.start;
+  const lo = Math.max(left.start + frame, sourceBounds(right).earliestStart);
+  const hi = Math.min(clipEnd(right) - frame, sourceBounds(left).latestEnd);
+  const newCut = Math.min(hi, Math.max(lo, quantize(cut + delta, tl.fps)));
+  if (newCut === cut) return tl;
+  const l = trimTail(left, newCut - left.start);
+  const r = trimHead(right, newCut - right.start);
+  return {
+    ...tl,
+    clips: tl.clips.map((x) => (x.id === leftId ? l : x.id === rightId ? r : x)),
+  };
+}
+
 /** Adds a track: video tracks go on top (V3 above V2), audio tracks at the bottom. */
 export function addTrack(tl: Timeline, kind: TrackKind, newId: IdFactory = randomId): Timeline {
   const n = tracksOfKind(tl, kind).length + 1;
@@ -452,7 +610,7 @@ export function addTrack(tl: Timeline, kind: TrackKind, newId: IdFactory = rando
 
 // --- Snapping ---------------------------------------------------------------
 
-/** Edges things can snap to: 0, the playhead and every clip edge not in `exclude`. */
+/** Edges things can snap to: 0, the playhead, markers and every clip edge not in `exclude`. */
 export function snapPoints(tl: Timeline, playhead: Us, exclude: ReadonlySet<string>): Us[] {
   const pts = new Set<Us>([0, playhead]);
   for (const c of tl.clips) {
@@ -460,6 +618,7 @@ export function snapPoints(tl: Timeline, playhead: Us, exclude: ReadonlySet<stri
     pts.add(c.start);
     pts.add(clipEnd(c));
   }
+  for (const m of tl.markers ?? []) pts.add(m.t);
   return [...pts];
 }
 

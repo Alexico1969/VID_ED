@@ -8,3 +8,4 @@ coverage/
 .env.*
 .claude/settings.local.json
 *.tsbuildinfo
+vendor/ffmpeg/*.exe

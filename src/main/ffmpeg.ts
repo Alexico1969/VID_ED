@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { FfmpegStatus, ToolInfo } from '@shared/ipc';
 
 type ToolName = 'ffmpeg' | 'ffprobe';
@@ -34,7 +36,9 @@ async function probeTool(
   env: NodeJS.ProcessEnv,
   run: Runner,
 ): Promise<ToolInfo | string> {
-  const cmd = env[OVERRIDE_ENV[tool]]?.trim() || tool;
+  const exe = process.platform === 'win32' ? `${tool}.exe` : tool;
+  const bundled = bundledDir ? join(bundledDir, exe) : null;
+  const cmd = env[OVERRIDE_ENV[tool]]?.trim() || (bundled && existsSync(bundled) ? bundled : tool);
   try {
     const output = await run(cmd, ['-version']);
     const version = parseVersion(tool, output);
@@ -46,7 +50,16 @@ async function probeTool(
   }
 }
 
-/** Finds ffmpeg and ffprobe, preferring the VIDEOED_FFMPEG / VIDEOED_FFPROBE overrides over PATH. */
+/** A folder shipped with the app that may hold ffmpeg/ffprobe (checked after the env overrides). */
+let bundledDir: string | null = null;
+export function setBundledFfmpegDir(dir: string | null): void {
+  bundledDir = dir;
+}
+
+/**
+ * Finds ffmpeg and ffprobe: the VIDEOED_FFMPEG / VIDEOED_FFPROBE overrides first, then a copy
+ * shipped next to the app (see setBundledFfmpegDir), then PATH.
+ */
 export async function detectFfmpeg(
   env: NodeJS.ProcessEnv = process.env,
   run: Runner = defaultRunner,

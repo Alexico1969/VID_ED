@@ -2,7 +2,11 @@ import { create } from 'zustand';
 import type { MediaInfo } from '@shared/media';
 import { emptyTimeline, type Timeline, type TrackKind, type Us } from '@shared/timeline';
 import {
+  addMarker,
   addMedia,
+  removeMarker,
+  rippleDelete,
+  updateMarker,
   addTitle,
   setSpeed,
   updateClip,
@@ -19,6 +23,8 @@ import {
 } from '../timeline/ops';
 
 export const HISTORY_LIMIT = 200;
+
+export type EditMode = 'select' | 'ripple' | 'roll';
 
 export function mediaSource(info: MediaInfo): MediaSource {
   return {
@@ -39,6 +45,15 @@ interface TimelineState {
   selection: string[];
   playheadUs: Us;
   snapping: boolean;
+  /** What dragging a clip edge does: plain trim, ripple trim, or roll the cut. */
+  editMode: EditMode;
+  setEditMode(mode: EditMode): void;
+  /** Deletes the selection and closes the gaps on their tracks. */
+  rippleDeleteSelection(): void;
+  /** Adds a marker at the playhead (no-op if one is there). */
+  addMarker(): void;
+  updateMarker(id: string, patch: { label?: string; t?: Us }, coalesce?: string): void;
+  removeMarker(id: string): void;
 
   /** Replaces the timeline as one undoable step (no-op if unchanged). */
   commit(next: Timeline, opts?: { coalesce?: string }): void;
@@ -174,6 +189,27 @@ export function createTimelineStore(newId: IdFactory = randomId) {
       },
 
       toggleSnapping: () => set((s) => ({ snapping: !s.snapping })),
+
+      editMode: 'select',
+      setEditMode: (editMode) => set({ editMode }),
+
+      rippleDeleteSelection() {
+        const { timeline, selection } = get();
+        apply(rippleDelete(timeline, selection), []);
+      },
+
+      addMarker() {
+        const { timeline } = addMarker(get().timeline, get().playheadUs, newId);
+        get().commit(timeline);
+      },
+
+      updateMarker(id, patch, coalesce) {
+        get().commit(updateMarker(get().timeline, id, patch), coalesce ? { coalesce } : undefined);
+      },
+
+      removeMarker(id) {
+        get().commit(removeMarker(get().timeline, id));
+      },
 
       appendMedia(info, range) {
         const result = appendMedia(get().timeline, mediaSource(info), range, newId);

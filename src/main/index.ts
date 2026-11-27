@@ -1,10 +1,13 @@
+import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
 import { PRESETS, type ExportRequest, type PresetId } from '@shared/export';
 import { IpcChannels, type ProxyProgress } from '@shared/ipc';
 import { MEDIA_EXTENSIONS } from '@shared/media';
+import { PROJECT_EXTENSION } from '@shared/project';
+import { probeGpuEncoders } from './encoders';
 import { Exporter } from './exporter';
-import { detectFfmpeg } from './ffmpeg';
+import { detectFfmpeg, setBundledFfmpegDir } from './ffmpeg';
 import { MediaService, type Tools } from './media';
 import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
 import { Autosave } from './project';
@@ -104,7 +107,7 @@ function registerIpc(media: MediaService): void {
   ipcMain.handle(IpcChannels.ensureProxy, (_e, id: string) => media.ensureProxy(id));
 }
 
-function registerExportIpc(exporter: Exporter): void {
+function registerExportIpc(exporter: Exporter, getTools: () => Promise<Tools>): void {
   /** Paths written by finished exports; only these can be revealed. */
   const finished = new Set<string>();
 
@@ -149,7 +152,43 @@ function registerExportIpc(exporter: Exporter): void {
   ipcMain.handle(IpcChannels.revealExport, (_e, path: string) => {
     if (finished.has(path)) shell.showItemInFolder(path);
   });
+
+  // Test-encode once per run; drivers don't change while the app is open.
+  let encoders: Promise<string[]> | null = null;
+  ipcMain.handle(IpcChannels.gpuEncoders, () => {
+    encoders ??= getTools()
+      .then((t) => probeGpuEncoders(t.ffmpeg))
+      .catch(() => []);
+    return encoders;
+  });
 }
+
+/** A .vedproj in a command line (double-clicked in Explorer, or "Open with"). */
+function projectArg(argv: readonly string[]): string | null {
+  return (
+    argv.find((a) => a.toLowerCase().endsWith(`.${PROJECT_EXTENSION}`) && existsSync(a)) ?? null
+  );
+}
+
+// One window: launching again (e.g. double-clicking another project) hands the file over.
+if (!app.requestSingleInstanceLock()) app.quit();
+let launchFile = projectArg(process.argv);
+app.on('second-instance', (_e, argv) => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  const file = projectArg(argv);
+  if (file) win.webContents.send(IpcChannels.openFile, file);
+});
+ipcMain.handle(IpcChannels.takeLaunchFile, () => {
+  const f = launchFile;
+  launchFile = null;
+  return f;
+});
+
+// An installed copy may ship FFmpeg in resources/ffmpeg (see README).
+setBundledFfmpegDir(app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : null);
 
 void app.whenReady().then(() => {
   const getTools = toolsResolver();
@@ -159,7 +198,7 @@ void app.whenReady().then(() => {
     (id) => media.get(id),
   );
   app.on('before-quit', () => exporter.cancel());
-  registerExportIpc(exporter);
+  registerExportIpc(exporter, getTools);
   const autosave = new Autosave(join(app.getPath('userData'), 'autosave'));
   registerProjectIpc(autosave);
   // Throttle progress to ~10 updates/s per proxy; always send start and finish.

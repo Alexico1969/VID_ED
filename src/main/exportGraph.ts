@@ -6,7 +6,7 @@ import {
   volumeExpression,
   type Segment,
 } from '@shared/effects';
-import { PRESETS, type ExportRequest } from '@shared/export';
+import { chaptersMetadata, PRESETS, videoArgs, type ExportRequest } from '@shared/export';
 import type { MediaInfo } from '@shared/media';
 import type { Timeline } from '@shared/timeline';
 
@@ -19,6 +19,8 @@ export interface ExportPlan {
   /** Filter graph text (written to `graphPath` by the caller). */
   graph: string;
   durationUs: number;
+  /** Chapters metadata to write to the metadata path, or null when there are no markers. */
+  metadata: string | null;
 }
 
 const sec = (us: number) => (us / 1e6).toFixed(6);
@@ -69,6 +71,8 @@ export function buildExport(
   graphPath: string,
   outPath: string,
   titlePath: (clipId: string) => string | undefined = () => undefined,
+  /** Where the chapters metadata (if any) will be written. */
+  metadataPath?: string,
 ): ExportPlan {
   validateExport(req, lookup, titlePath);
   const { timeline: tl, width: W, height: H } = req;
@@ -188,6 +192,11 @@ export function buildExport(
     `[silence]${audioLabels.join('')}amix=inputs=${audioLabels.length + 1}:duration=first:normalize=0:dropout_transition=0,atrim=duration=${sec(durationUs)}[aout]`,
   );
 
+  // Markers become chapters, read from an FFmpeg metadata file added as the last input.
+  const metadata = metadataPath ? chaptersMetadata(tl.markers ?? [], durationUs) : null;
+  const chapterArgs = metadata ? ['-map_chapters', String(index)] : [];
+  if (metadata) inputs.push('-f', 'ffmetadata', '-i', metadataPath!);
+
   const args = [
     '-hide_banner',
     '-loglevel',
@@ -203,7 +212,8 @@ export function buildExport(
     '[vout]',
     '-map',
     '[aout]',
-    ...preset.video,
+    ...chapterArgs,
+    ...videoArgs(req.presetId, req.encoder ?? 'software'),
     '-r',
     rate,
     ...preset.audio,
@@ -216,5 +226,5 @@ export function buildExport(
     preset.format,
     outPath,
   ];
-  return { args, graph: chains.join(';\n'), durationUs };
+  return { args, graph: chains.join(';\n'), durationUs, metadata };
 }

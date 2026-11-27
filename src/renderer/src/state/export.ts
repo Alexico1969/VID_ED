@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { sizeOptions, type PresetId } from '@shared/export';
+import { gpuEncoderName, sizeOptions, type EncoderId, type PresetId } from '@shared/export';
 import type { Timeline } from '@shared/timeline';
 import { errorMessage } from '../lib/format';
 import { titlePng } from '../lib/titleRaster';
@@ -24,6 +24,9 @@ interface ExportState {
   closeDialog(): void;
   setPreset(id: PresetId): void;
   setSize(index: number): void;
+  /** Video encoder family; GPU families fall back to software for ProRes. */
+  encoder: EncoderId;
+  setEncoder(encoder: EncoderId): void;
   /** Asks where to save, then renders. */
   start(): Promise<void>;
   cancel(): void;
@@ -52,9 +55,11 @@ export const useExportStore = create<ExportState>()((set, get) => ({
 
   setPreset: (presetId) => set({ presetId }),
   setSize: (sizeIndex) => set({ sizeIndex }),
+  encoder: 'software',
+  setEncoder: (encoder) => set({ encoder }),
 
   async start() {
-    const { presetId, sizeIndex, status } = get();
+    const { presetId, sizeIndex, status, encoder } = get();
     if (status === 'running' || status === 'choosing') return;
     const { timeline } = useTimelineStore.getState();
     const sizes = sizeOptions(timeline.width, timeline.height);
@@ -80,6 +85,7 @@ export const useExportStore = create<ExportState>()((set, get) => ({
         height: size.height,
         outputPath,
         titles: await renderTitles(timeline),
+        encoder: gpuEncoderName(presetId, encoder) ? encoder : 'software',
       });
       set({ status: 'done', progress: 1, outputPath: written, finishedAt: Date.now() });
     } catch (err) {

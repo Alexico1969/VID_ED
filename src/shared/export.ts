@@ -63,6 +63,85 @@ export const PRESETS: Record<PresetId, ExportPreset> = {
 
 export const PRESET_IDS = Object.keys(PRESETS) as PresetId[];
 
+/** Video encoder family: the CPU (libx264/libx265/prores_ks) or a GPU's hardware encoder. */
+export type EncoderId = 'software' | 'nvenc' | 'qsv' | 'amf';
+
+export const ENCODER_LABELS: Record<EncoderId, string> = {
+  software: 'Software (best quality per size)',
+  nvenc: 'NVIDIA NVENC (GPU)',
+  qsv: 'Intel Quick Sync (GPU)',
+  amf: 'AMD AMF (GPU)',
+};
+
+/** FFmpeg encoder name for a GPU family and preset, or null if that combination doesn't exist. */
+export function gpuEncoderName(presetId: PresetId, encoder: EncoderId): string | null {
+  if (encoder === 'software' || presetId === 'prores') return null;
+  return `${presetId === 'h264' ? 'h264' : 'hevc'}_${encoder}`;
+}
+
+/**
+ * Video codec options for a preset on an encoder. GPU settings aim at the same visual quality
+ * as the software presets (constant-quality modes), trading some size for speed.
+ */
+export function videoArgs(presetId: PresetId, encoder: EncoderId = 'software'): string[] {
+  const name = gpuEncoderName(presetId, encoder);
+  if (!name) return PRESETS[presetId].video;
+  const hevc = presetId === 'hevc';
+  const tag = hevc ? ['-tag:v', 'hvc1'] : [];
+  switch (encoder) {
+    case 'nvenc':
+      return [
+        '-c:v',
+        name,
+        '-preset',
+        'p5',
+        '-tune',
+        'hq',
+        '-rc',
+        'vbr',
+        '-cq',
+        hevc ? '23' : '19',
+        '-b:v',
+        '0',
+        '-pix_fmt',
+        'yuv420p',
+        ...tag,
+      ];
+    case 'qsv':
+      return [
+        '-c:v',
+        name,
+        '-preset',
+        'medium',
+        '-global_quality',
+        hevc ? '24' : '20',
+        '-pix_fmt',
+        'nv12',
+        ...tag,
+      ];
+    case 'amf':
+      return [
+        '-c:v',
+        name,
+        '-quality',
+        'quality',
+        '-rc',
+        'cqp',
+        '-qp_i',
+        hevc ? '22' : '18',
+        '-qp_p',
+        hevc ? '24' : '20',
+        '-pix_fmt',
+        'yuv420p',
+        ...tag,
+      ];
+    default:
+      return PRESETS[presetId].video;
+  }
+}
+
+export const GPU_FAMILIES: EncoderId[] = ['nvenc', 'qsv', 'amf'];
+
 export interface ExportRequest {
   timeline: Timeline;
   presetId: PresetId;
@@ -73,6 +152,29 @@ export interface ExportRequest {
   outputPath: string;
   /** Title clips rendered by the app at sequence size: clip id → PNG bytes. */
   titles?: Record<string, Uint8Array>;
+  /** Video encoder; defaults to software. */
+  encoder?: EncoderId;
+}
+
+/** FFmpeg metadata file that turns markers into chapters (each runs to the next, or the end). */
+export function chaptersMetadata(
+  markers: Array<{ t: number; label: string }>,
+  endUs: number,
+): string | null {
+  const sorted = markers.filter((m) => m.t < endUs).sort((a, b) => a.t - b.t);
+  if (sorted.length === 0) return null;
+  const escape = (s: string) => s.replace(/[=;#\\\n]/g, (c) => `\\${c}`);
+  const lines = [';FFMETADATA1'];
+  sorted.forEach((m, i) => {
+    lines.push(
+      '[CHAPTER]',
+      'TIMEBASE=1/1000000',
+      `START=${Math.round(m.t)}`,
+      `END=${Math.round(sorted[i + 1]?.t ?? endUs)}`,
+      `title=${escape(m.label)}`,
+    );
+  });
+  return lines.join('\n') + '\n';
 }
 
 export interface ExportProgress {

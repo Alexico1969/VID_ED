@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { PRESET_IDS, PRESETS, sizeOptions } from '@shared/export';
+import {
+  ENCODER_LABELS,
+  GPU_FAMILIES,
+  gpuEncoderName,
+  PRESET_IDS,
+  PRESETS,
+  sizeOptions,
+  type EncoderId,
+} from '@shared/export';
 import { formatDuration } from '../lib/format';
 import { etaSeconds, useExportStore } from '../state/export';
 import { useTimelineStore } from '../state/timeline';
@@ -29,6 +37,24 @@ export function ExportDialog() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [s.open]);
+
+  // Which hardware encoders work (main test-encodes once and caches the answer).
+  const [gpu, setGpu] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!s.open) return;
+    let live = true;
+    void window.api.gpuEncoders().then((list) => live && setGpu(list));
+    return () => {
+      live = false;
+    };
+  }, [s.open]);
+  const families: EncoderId[] = [
+    'software',
+    ...GPU_FAMILIES.filter((f) => {
+      const name = gpuEncoderName(s.presetId, f);
+      return name !== null && (gpu ?? []).includes(name);
+    }),
+  ];
 
   if (!s.open) return null;
 
@@ -78,6 +104,25 @@ export function ExportDialog() {
               </option>
             ))}
           </select>
+        </label>
+
+        <label className="field">
+          <span>Encoder</span>
+          <select
+            value={families.includes(s.encoder) ? s.encoder : 'software'}
+            disabled={busy || families.length === 1}
+            onChange={(e) => s.setEncoder(e.target.value as EncoderId)}
+          >
+            {families.map((f) => (
+              <option key={f} value={f}>
+                {ENCODER_LABELS[f]}
+              </option>
+            ))}
+          </select>
+          {gpu === null && <span className="hint">Checking for GPU encoders…</span>}
+          {gpu !== null && families.length === 1 && s.presetId !== 'prores' && (
+            <span className="hint">No working GPU encoder found; using the CPU.</span>
+          )}
         </label>
 
         {(s.status === 'running' || s.status === 'done') && (

@@ -48,8 +48,17 @@ export class Exporter {
         await writeFile(file, png);
         titleFiles.set(clipId, file);
       }
-      const plan = buildExport(req, this.lookup, graphPath, partPath, (id) => titleFiles.get(id));
+      const metadataPath = join(work, 'chapters.txt');
+      const plan = buildExport(
+        req,
+        this.lookup,
+        graphPath,
+        partPath,
+        (id) => titleFiles.get(id),
+        metadataPath,
+      );
       await writeFile(graphPath, plan.graph, 'utf8');
+      if (plan.metadata) await writeFile(metadataPath, plan.metadata, 'utf8');
       const ffmpeg = await this.getFfmpeg();
       const parser = new ProgressParser(plan.durationUs, onProgress);
       onProgress(0);

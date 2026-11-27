@@ -18,6 +18,10 @@ export const IpcChannels = {
   /** main → renderer event: { progress } while exporting. */
   exportProgress: 'export:progress',
   revealExport: 'export:reveal',
+  gpuEncoders: 'export:gpu-encoders',
+  takeLaunchFile: 'project:take-launch-file',
+  /** main → renderer event: open this project (a second launch passed it). */
+  openFile: 'project:open-file',
   pickMediaFile: 'media:pick-file',
   findSiblings: 'media:find-siblings',
   openProjectDialog: 'project:open-dialog',
@@ -89,6 +93,12 @@ export interface VideoEdApi {
   onExportProgress(listener: (progress: number) => void): () => void;
   /** Shows a finished export in Explorer/Finder. */
   revealExport(path: string): Promise<void>;
+  /** Hardware encoders that work here (e.g. "h264_nvenc"), found by test encodes; cached. */
+  gpuEncoders(): Promise<string[]>;
+  /** The project file VideoEd was launched with, once (null afterwards or if none). */
+  takeLaunchFile(): Promise<string | null>;
+  /** Project files handed over by later launches. */
+  onOpenFile(listener: (path: string) => void): () => void;
   /** Picks one media file (for relinking); null if cancelled. */
   pickMediaFile(title: string): Promise<string | null>;
   /** Files in the same folder as `path` named like `names` (name → path). */

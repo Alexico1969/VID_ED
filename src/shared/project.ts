@@ -2,7 +2,7 @@ import type { MediaKind } from './media';
 import type { Timeline } from './timeline';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 2;
+export const PROJECT_VERSION = 3;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -90,6 +90,17 @@ function validateTimeline(t: unknown, mediaIds: ReadonlySet<string>): Timeline {
       fail(`${w}.kind`, 'must be "video" or "audio"');
     str(tr['name'], `${w}.name`);
   });
+
+  if (t['markers'] !== undefined) {
+    if (!Array.isArray(t['markers'])) fail('timeline.markers', 'must be a list');
+    t['markers'].forEach((m: unknown, i: number) => {
+      const w = `timeline.markers[${i}]`;
+      if (!isObj(m)) fail(w, 'must be an object');
+      str(m['id'], `${w}.id`);
+      int(m['t'], `${w}.t`);
+      if (typeof m['label'] !== 'string') fail(`${w}.label`, 'must be text');
+    });
+  }
 
   if (!Array.isArray(t['clips'])) fail('timeline.clips', 'must be a list');
   const clipIds = new Set<string>();
@@ -186,6 +197,8 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   // All new fields are optional, so v1 data is already valid v2. The bump exists so older
   // builds refuse v2 files instead of silently dropping the effects when re-saving.
   (p) => ({ ...p, version: 2 }),
+  // 2 → 3: timeline markers. Optional, so again only the version changes.
+  (p) => ({ ...p, version: 3 }),
 ];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */

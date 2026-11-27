@@ -39,6 +39,7 @@ const C = {
   audio: '#2f7a5a',
   offline: '#6e2a2a',
   title: '#8a5a1f',
+  marker: '#78c8ff',
   clipText: '#e6e7ea',
   selected: '#ffd54a',
   playhead: '#ff5a5a',
@@ -88,6 +89,7 @@ export function drawTimeline(
   }
 
   drawRuler(ctx, width, s);
+  drawMarkers(ctx, width, s);
 
   if (s.snapAt != null) {
     const x = Math.round(timeToX(s.snapAt, s.view)) + 0.5;
@@ -119,6 +121,35 @@ export function drawTimeline(
     ctx.closePath();
     ctx.fill();
   }
+}
+
+/** Marker flags on the ruler, with a faint line down through the tracks. */
+function drawMarkers(ctx: CanvasRenderingContext2D, width: number, s: DrawState) {
+  const markers = [...(s.timeline.markers ?? [])].sort((a, b) => a.t - b.t);
+  ctx.font = '10px system-ui, "Segoe UI", sans-serif';
+  ctx.textBaseline = 'middle';
+  markers.forEach((m, i) => {
+    const x = Math.round(timeToX(m.t, s.view)) + 0.5;
+    if (x < -120 || x > width + 4) return;
+    // Label runs to the next marker at most.
+    const nextX = i + 1 < markers.length ? timeToX(markers[i + 1]!.t, s.view) : width;
+    ctx.fillStyle = 'rgb(120 200 255 / 18%)';
+    ctx.fillRect(x - 0.5, RULER_HEIGHT, 1, 10_000);
+    ctx.fillStyle = C.marker;
+    ctx.beginPath();
+    ctx.moveTo(x, 2);
+    ctx.lineTo(x + 7, 2);
+    ctx.lineTo(x + 7, 9);
+    ctx.lineTo(x, 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(x - 0.5, 2, 1, RULER_HEIGHT - 2);
+    const room = nextX - x - 14;
+    if (room > 16) {
+      ctx.fillStyle = C.marker;
+      ctx.fillText(m.label, x + 10, 7.5, room);
+    }
+  });
 }
 
 function drawRuler(ctx: CanvasRenderingContext2D, width: number, s: DrawState) {

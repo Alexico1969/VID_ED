@@ -83,6 +83,14 @@ export interface Timeline {
   /** Display order, top to bottom: highest video track first, then A1, A2, ... */
   tracks: Track[];
   clips: Clip[];
+  /** Named points in time (exported as chapters). */
+  markers?: Marker[];
+}
+
+export interface Marker {
+  id: string;
+  t: Us;
+  label: string;
 }
 
 export const DEFAULT_FPS: Rational = { num: 30, den: 1 };

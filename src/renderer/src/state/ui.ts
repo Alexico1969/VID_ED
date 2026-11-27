@@ -11,6 +11,9 @@ interface UiState {
   viewerMode: ViewerMode;
   /** Path of the media item being dragged from the bin, if any (dragover can't read the payload). */
   draggingMedia: string | null;
+  /** The keyboard shortcut map is showing. */
+  shortcutsOpen: boolean;
+  setShortcutsOpen(open: boolean): void;
   setActivePanel(panel: Panel): void;
   setViewerMode(mode: ViewerMode): void;
   setDraggingMedia(path: string | null): void;
@@ -20,6 +23,8 @@ export const useUiStore = create<UiState>()((set) => ({
   activePanel: 'media',
   viewerMode: 'source',
   draggingMedia: null,
+  shortcutsOpen: false,
+  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   setActivePanel: (activePanel) => set({ activePanel }),
   setViewerMode: (viewerMode) => set({ viewerMode }),
   setDraggingMedia: (draggingMedia) => set({ draggingMedia }),

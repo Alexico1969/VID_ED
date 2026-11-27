@@ -9,55 +9,40 @@ Desktop video editor built with Electron, React, TypeScript and FFmpeg.
 
 ## Scripts
 
-| Command             | What it does                             |
-| ------------------- | ---------------------------------------- |
-| `npm run dev`       | Run the app with hot reload              |
-| `npm run build`     | Typecheck and build to `out/`            |
-| `npm run preview`   | Run the production build                 |
-| `npm test`          | Unit tests (Vitest)                      |
-| `npm run lint`      | ESLint                                   |
-| `npm run typecheck` | TypeScript for main/preload and renderer |
-| `npm run format`    | Prettier                                 |
+| Command             | What it does                                  |
+| ------------------- | --------------------------------------------- |
+| `npm run dev`       | Run the app with hot reload                   |
+| `npm run build`     | Typecheck and build to `out/`                 |
+| `npm run preview`   | Run the production build                      |
+| `npm test`          | Unit tests (Vitest)                           |
+| `npm run lint`      | ESLint                                        |
+| `npm run typecheck` | TypeScript for main/preload and renderer      |
+| `npm run format`    | Prettier                                      |
+| `npm run pack`      | Build the app unpacked in `dist/win-unpacked` |
+| `npm run dist`      | Build the Windows installer in `dist/`        |
 
-## Viewer shortcuts
+## Keyboard shortcuts
 
-| Key                | Action                                                |
-| ------------------ | ----------------------------------------------------- |
-| Space              | Play / pause                                          |
-| J / K / L          | Shuttle reverse / stop / forward (repeat: 2×, 4×, 8×) |
-| ← / →              | Step one frame (audio: 100 ms)                        |
-| Shift + ← / →      | Step ten frames                                       |
-| Home / End         | First / last frame                                    |
-| I / O              | Mark in / out                                         |
-| Alt + X            | Clear marks                                           |
-| E                  | Append source (or its marked range) to the timeline   |
-| Delete (media bin) | Remove the focused item from the bin                  |
+Press **?** (or F1, or the **?** button in the top bar) for the full shortcut map. Shortcuts go to
+whichever panel you last clicked: the media bin and viewer share the viewer shortcuts; the
+timeline has its own. The list lives in `src/renderer/src/lib/shortcuts.ts`.
 
-Shortcuts go to whichever panel you last clicked: the media bin and viewer share the
-viewer shortcuts; the timeline has its own.
+## Edit modes and markers
 
-## Timeline shortcuts
+The timeline toolbar has three edit modes for dragging clip edges:
 
-| Key / gesture                             | Action                                                   |
-| ----------------------------------------- | -------------------------------------------------------- |
-| Space / L / K                             | Play-pause / play / pause the timeline                   |
-| Drag from media bin                       | Place a clip (overwrites what's underneath)              |
-| Click / Shift+click                       | Select / add to selection                                |
-| Drag clip                                 | Move in time or to another track of the same kind        |
-| Drag clip edge                            | Trim                                                     |
-| Hold Alt while dragging                   | Bypass snapping                                          |
-| Click or drag ruler                       | Move the playhead                                        |
-| ← / →, Shift + ← / →                      | Playhead one / ten frames                                |
-| ↑ / ↓                                     | Previous / next edit point                               |
-| Home / End                                | Start / end of the timeline                              |
-| S or Ctrl + K                             | Split at the playhead (selected clips, else all)         |
-| Delete / Backspace                        | Delete selected clips                                    |
-| Ctrl + A                                  | Select all                                               |
-| N                                         | Toggle snapping                                          |
-| = / - / \                                 | Zoom in / out / fit                                      |
-| Ctrl + wheel                              | Zoom around the pointer; wheel scrolls; middle-drag pans |
-| Double-click clip                         | Open its source in the viewer                            |
-| Ctrl + Z / Ctrl + Shift + Z (or Ctrl + Y) | Undo / redo (any panel)                                  |
+| Mode   | Key | Dragging an edge…                                                            |
+| ------ | --- | ---------------------------------------------------------------------------- |
+| Select | V   | trims the clip, stopping at its neighbours                                   |
+| Ripple | B   | trims and moves every later clip on the track with it, so no gap opens       |
+| Roll   | R   | moves the cut between two touching clips: one gets longer, the other shorter |
+
+**Shift + Delete** (or Delete in Ripple mode) deletes the selection and closes the gap on each
+clip's track. Other tracks are left alone.
+
+**M** (or **+ Marker**) adds a marker at the playhead. Markers show as flags on the ruler: click to
+jump, drag to move, double-click to rename or delete. They're snap points and edit points (↑/↓),
+and export as chapters in MP4 and MOV files.
 
 ## Preview and proxies
 
@@ -88,7 +73,7 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2; older builds refuse them rather than dropping the effects.
+format 2 (format 3 adds markers); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Projects
 
@@ -127,6 +112,22 @@ Output is the sequence size or a smaller standard size (never upscaled), at the 
 frame rate. Clips are letterboxed like the preview, gaps are black and silent, and audio is
 mixed at 48 kHz without level normalisation. Exports write to `<name>.part` and are renamed
 when finished; cancelling removes the partial file.
+
+**Encoder:** H.264 and HEVC can use the GPU (NVIDIA NVENC, Intel Quick Sync, AMD AMF) for much
+faster exports at slightly larger sizes. The dialog only offers encoders that work on this
+machine: each is tried with a tiny test encode the first time the dialog opens. ProRes is
+always encoded on the CPU.
+
+## Installer
+
+`npm run dist` builds `dist/VideoEd Setup <version>.exe`: a per-user NSIS installer with a choice
+of folder, Start-menu and desktop shortcuts, and a `.vedproj` file association (double-clicking a
+project opens it; with VideoEd already open, it opens in the existing window).
+
+FFmpeg is **not** bundled. The installed app finds it through `VIDEOED_FFMPEG`/`VIDEOED_FFPROBE`,
+then `resources/ffmpeg` next to the app, then `PATH`. To ship it inside the installer, see
+`vendor/ffmpeg/README.md` (and mind the licence of the build you ship). The installer is not
+code-signed, so Windows SmartScreen will warn on first run until it's signed.
 
 ## Layout
 

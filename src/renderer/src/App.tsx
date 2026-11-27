@@ -4,12 +4,13 @@ import { ExportDialog } from './components/ExportDialog';
 import { Inspector } from './components/Inspector';
 import { MediaBin } from './components/MediaBin';
 import { NoticeBar, ProjectBar, RecoveryDialog } from './components/ProjectUi';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { Timeline } from './components/Timeline';
 import { Viewer } from './components/Viewer';
 import { useExportStore } from './state/export';
 import { startProjectTracking, useProjectStore } from './state/project';
 import { useTimelineStore } from './state/timeline';
-import { isTypingTarget } from './state/ui';
+import { isTypingTarget, useUiStore } from './state/ui';
 
 type Status =
   | { state: 'loading' }
@@ -30,12 +31,25 @@ export function App() {
   useEffect(() => {
     const stop = startProjectTracking();
     void useProjectStore.getState().checkRecovery();
-    return stop;
+    // A project double-clicked in Explorer (now, or later while VideoEd is open).
+    void window.api.takeLaunchFile().then((f) => {
+      if (f) void useProjectStore.getState().open(f);
+    });
+    const unsub = window.api.onOpenFile((f) => void useProjectStore.getState().open(f));
+    return () => {
+      stop();
+      unsub();
+    };
   }, []);
 
   // App-wide shortcuts (work from any panel).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.key === '?' || e.key === 'F1') && !isTypingTarget(e.target)) {
+        useUiStore.getState().setShortcutsOpen(!useUiStore.getState().shortcutsOpen);
+        e.preventDefault();
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
       // The export and recovery dialogs are modal.
       if (useExportStore.getState().open || useProjectStore.getState().recovery) return;
@@ -66,6 +80,14 @@ export function App() {
         <div className="topbar-actions">
           <ExportButton ffmpegReady={status.state === 'done' && !!status.result.ffmpeg} />
           <FfmpegBadge status={status} />
+          <button
+            className="btn"
+            onClick={() => useUiStore.getState().setShortcutsOpen(true)}
+            title="Keyboard shortcuts (? or F1)"
+            aria-label="Keyboard shortcuts"
+          >
+            ?
+          </button>
         </div>
       </header>
       <NoticeBar />
@@ -78,6 +100,7 @@ export function App() {
       </main>
       <ExportDialog />
       <RecoveryDialog />
+      <ShortcutsDialog />
 
       {status.state === 'done' && status.result.errors.length > 0 && (
         <footer className="errors">

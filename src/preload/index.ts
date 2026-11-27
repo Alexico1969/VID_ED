@@ -23,6 +23,13 @@ const api: VideoEdApi = {
     return () => ipcRenderer.removeListener(IpcChannels.exportProgress, handler);
   },
   revealExport: (path) => ipcRenderer.invoke(IpcChannels.revealExport, path),
+  gpuEncoders: () => ipcRenderer.invoke(IpcChannels.gpuEncoders),
+  takeLaunchFile: () => ipcRenderer.invoke(IpcChannels.takeLaunchFile),
+  onOpenFile: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, path: string) => listener(path);
+    ipcRenderer.on(IpcChannels.openFile, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.openFile, handler);
+  },
   pickMediaFile: (title) => ipcRenderer.invoke(IpcChannels.pickMediaFile, title),
   findSiblings: (path, names) => ipcRenderer.invoke(IpcChannels.findSiblings, path, names),
   openProjectDialog: () => ipcRenderer.invoke(IpcChannels.openProjectDialog),

@@ -9,17 +9,22 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import type { Clip, Timeline as TimelineModel, Us } from '@shared/timeline';
+import type { Clip, Marker, Timeline as TimelineModel, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
 import { formatTimecode, frameAt } from '../lib/timecode';
 import { useMediaStore, type MediaItem } from '../state/media';
 import { usePlaybackStore } from '../state/playback';
-import { mediaSource, useTimelineStore } from '../state/timeline';
+import { mediaSource, useTimelineStore, type EditMode } from '../state/timeline';
 import { useUiStore } from '../state/ui';
 import { drawTimeline, type ClipAssets } from '../timeline/draw';
 import {
   clipEnd,
   findSnap,
+  markersOf,
+  neighbourAt,
+  rippleTrim,
+  rollEdit,
+  updateMarker,
   frameDuration,
   makeClip,
   moveClips,
@@ -59,7 +64,20 @@ type Gesture =
       originY: number;
       started: boolean;
     }
-  | { kind: 'trim'; base: TimelineModel; clip: Clip; edge: Edge; originX: number };
+  | {
+      kind: 'trim';
+      base: TimelineModel;
+      clip: Clip;
+      edge: Edge;
+      originX: number;
+      /** Trim, ripple trim, or roll with `partner` (the clip on the other side of the cut). */
+      mode: EditMode;
+      partner?: Clip;
+    }
+  | { kind: 'marker'; base: TimelineModel; marker: Marker; originX: number; moved: boolean };
+
+/** Pointer distance (px) that grabs a marker flag on the ruler. */
+const MARKER_GRAB_PX = 6;
 
 interface Preview {
   timeline: TimelineModel;
@@ -104,6 +122,7 @@ export function Timeline() {
   const selection = useTimelineStore((s) => s.selection);
   const playheadUs = useTimelineStore((s) => s.playheadUs);
   const snapping = useTimelineStore((s) => s.snapping);
+  const editMode = useTimelineStore((s) => s.editMode);
   const canUndo = useTimelineStore((s) => s.past.length > 0);
   const canRedo = useTimelineStore((s) => s.future.length > 0);
   const items = useMediaStore((s) => s.items);
@@ -232,7 +251,10 @@ export function Timeline() {
       gesture.current = { kind: 'pan', originX: x, originScroll: view.scrollUs };
     } else if (e.button === 0) {
       const hit = hitTest(timeline, rows, view, x, y);
-      if (hit.type === 'ruler') {
+      const marker = hit.type === 'ruler' ? markerAt(x) : undefined;
+      if (marker) {
+        gesture.current = { kind: 'marker', base: timeline, marker, originX: x, moved: false };
+      } else if (hit.type === 'ruler') {
         gesture.current = { kind: 'scrub' };
         store().setPlayhead(snapTime(hit.time, new Set(), e.altKey, false).t);
       } else if (hit.type === 'clip') {
@@ -245,7 +267,15 @@ export function Timeline() {
           store().select([clip.id]);
         }
         gesture.current = hit.edge
-          ? { kind: 'trim', base: timeline, clip, edge: hit.edge, originX: x }
+          ? {
+              kind: 'trim',
+              base: timeline,
+              clip,
+              edge: hit.edge,
+              originX: x,
+              mode: editMode,
+              partner: editMode === 'roll' ? neighbourAt(timeline, clip, hit.edge) : undefined,
+            }
           : {
               kind: 'move',
               base: timeline,
@@ -267,15 +297,39 @@ export function Timeline() {
     const g = gesture.current;
     if (!g) {
       const hit = hitTest(timeline, rows, view, x, y);
+      const rollable =
+        hit.type === 'clip' &&
+        hit.edge &&
+        editMode === 'roll' &&
+        neighbourAt(timeline, hit.clip, hit.edge);
       setCursor(
         hit.type === 'clip'
           ? hit.edge
-            ? 'ew-resize'
+            ? rollable
+              ? 'col-resize'
+              : 'ew-resize'
             : 'grab'
           : hit.type === 'ruler'
-            ? 'text'
+            ? markerAt(x)
+              ? 'pointer'
+              : 'text'
             : 'default',
       );
+      return;
+    }
+
+    if (g.kind === 'marker') {
+      if (!g.moved && Math.abs(x - g.originX) < DRAG_THRESHOLD_PX) return;
+      g.moved = true;
+      const raw = g.marker.t + pxToUs(x - g.originX, view);
+      const others = {
+        ...g.base,
+        markers: (g.base.markers ?? []).filter((m) => m.id !== g.marker.id),
+      };
+      const pts = snapping && !e.altKey ? snapPoints(others, playheadUs, new Set()) : [];
+      const hit = findSnap([raw], pts, snapThreshold);
+      const t = raw + (hit?.shift ?? 0);
+      setPreview({ timeline: updateMarker(g.base, g.marker.id, { t }), snapAt: hit?.at ?? null });
       return;
     }
 
@@ -310,11 +364,25 @@ export function Timeline() {
       setPreview({ timeline: moveClips(g.base, g.ids, delta, trackDelta), snapAt });
     } else if (g.kind === 'trim') {
       let delta = pxToUs(x - g.originX, view);
+      // A ripple trim of the head leaves the clip in place, so there's no edge to snap.
+      const snappable = !(g.mode === 'ripple' && g.edge === 'start');
       const edgeTime = (g.edge === 'start' ? g.clip.start : clipEnd(g.clip)) + delta;
-      const snapped = snapTime(edgeTime, new Set([g.clip.id]), e.altKey);
+      const exclude = new Set([g.clip.id, ...(g.partner ? [g.partner.id] : [])]);
+      const snapped = snappable
+        ? snapTime(edgeTime, exclude, e.altKey)
+        : { t: edgeTime, at: null as Us | null };
       delta += snapped.t - edgeTime;
-      const next = trimClip(g.base, g.clip.id, g.edge, delta);
-      // Only show the guide if the trim actually reached the snap point.
+
+      let next: TimelineModel;
+      if (g.mode === 'roll' && g.partner) {
+        const [left, right] = g.edge === 'end' ? [g.clip, g.partner] : [g.partner, g.clip];
+        next = rollEdit(g.base, left.id, right.id, delta);
+      } else if (g.mode === 'ripple') {
+        next = rippleTrim(g.base, g.clip.id, g.edge, delta);
+      } else {
+        next = trimClip(g.base, g.clip.id, g.edge, delta);
+      }
+      // Only show the guide if the edge actually reached the snap point.
       const trimmed = next.clips.find((c) => c.id === g.clip.id);
       const landed = trimmed && (g.edge === 'start' ? trimmed.start : clipEnd(trimmed));
       setPreview({ timeline: next, snapAt: landed === snapped.at ? snapped.at : null });
@@ -327,13 +395,39 @@ export function Timeline() {
     if (commit && preview && (g?.kind === 'move' || g?.kind === 'trim')) {
       store().commit(preview.timeline);
     }
+    if (commit && g?.kind === 'marker') {
+      // A click jumps to the marker; a drag moves it.
+      if (g.moved && preview) store().commit(preview.timeline);
+      else store().setPlayhead(g.marker.t);
+    }
     setPreview(null);
     setCursor('default');
   };
 
+  const markerAt = (x: number): Marker | undefined => {
+    let best: Marker | undefined;
+    let bestD = MARKER_GRAB_PX + 1;
+    for (const m of timeline.markers ?? []) {
+      const d = Math.abs(((m.t - view.scrollUs) / 1e6) * view.pxPerSec - x);
+      if (d < bestD) {
+        best = m;
+        bestD = d;
+      }
+    }
+    return best;
+  };
+
+  /** Marker being renamed, with its on-screen x. */
+  const [editingMarker, setEditingMarker] = useState<{ id: string; x: number } | null>(null);
+
   const onDoubleClick = (e: ReactMouseEvent<HTMLCanvasElement>) => {
     const { x, y } = local(e);
     const hit = hitTest(timeline, rows, view, x, y);
+    const marker = hit.type === 'ruler' ? markerAt(x) : undefined;
+    if (marker) {
+      setEditingMarker({ id: marker.id, x: ((marker.t - view.scrollUs) / 1e6) * view.pxPerSec });
+      return;
+    }
     if (hit.type !== 'clip') return;
     // Open the clip's source in the viewer.
     const item = useMediaStore.getState().items.find((i) => i.info?.id === hit.clip.mediaId);
@@ -390,9 +484,13 @@ export function Timeline() {
   const fit = () => setView(fitView(timelineEnd(timeline), width));
 
   const editPoints = () =>
-    [...new Set([0, ...timeline.clips.flatMap((c) => [c.start, clipEnd(c)])])].sort(
-      (a, b) => a - b,
-    );
+    [
+      ...new Set([
+        0,
+        ...timeline.clips.flatMap((c) => [c.start, clipEnd(c)]),
+        ...markersOf(timeline).map((m) => m.t),
+      ]),
+    ].sort((a, b) => a - b);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const s = store();
@@ -430,7 +528,9 @@ export function Timeline() {
         break;
       case 'Delete':
       case 'Backspace':
-        s.deleteSelection();
+        // Shift (or Ripple mode) closes the gap; otherwise the clips are lifted out.
+        if (e.shiftKey || s.editMode === 'ripple') s.rippleDeleteSelection();
+        else s.deleteSelection();
         break;
       case 'Escape':
         if (gesture.current) endGesture(false);
@@ -454,6 +554,10 @@ export function Timeline() {
         else if (k === 'a' && mod) s.selectAll();
         else if (k === 'n' && !mod) s.toggleSnapping();
         else if (k === 't' && !mod) s.addTitle();
+        else if (k === 'm' && !mod) s.addMarker();
+        else if (k === 'v' && !mod) s.setEditMode('select');
+        else if (k === 'b' && !mod) s.setEditMode('ripple');
+        else if (k === 'r' && !mod) s.setEditMode('roll');
         else return;
       }
     }
@@ -513,6 +617,34 @@ export function Timeline() {
             title="Snapping (N); hold Alt to bypass"
           >
             Snap
+          </button>
+          <span className="toolbar-sep" />
+          <div className="mode-group" role="radiogroup" aria-label="Edit mode">
+            {(
+              [
+                ['select', 'Select', 'V', 'Drag edges to trim'],
+                ['ripple', 'Ripple', 'B', 'Trims and deletes close gaps, moving later clips'],
+                ['roll', 'Roll', 'R', 'Drag a cut to move it between two clips'],
+              ] as Array<[EditMode, string, string, string]>
+            ).map(([mode, label, key, hint]) => (
+              <button
+                key={mode}
+                role="radio"
+                aria-checked={editMode === mode}
+                className={`btn toggle${editMode === mode ? ' on' : ''}`}
+                onClick={() => s.setEditMode(mode)}
+                title={`${label} (${key}): ${hint}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            className="btn"
+            onClick={() => s.addMarker()}
+            title="Add a marker at the playhead (M)"
+          >
+            + Marker
           </button>
           <span className="toolbar-sep" />
           <button className="btn" onClick={() => zoomBy(1 / 1.5)} title="Zoom out (-)">
@@ -582,9 +714,67 @@ export function Timeline() {
               onLostPointerCapture={() => gesture.current && endGesture(true)}
               onDoubleClick={onDoubleClick}
             />
+            {editingMarker && (
+              <MarkerEditor
+                marker={timeline.markers?.find((m) => m.id === editingMarker.id)}
+                x={editingMarker.x}
+                onClose={() => {
+                  setEditingMarker(null);
+                  canvasRef.current?.focus();
+                }}
+              />
+            )}
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+/** Small popover on the ruler to rename or delete a marker. */
+function MarkerEditor({
+  marker,
+  x,
+  onClose,
+}: {
+  marker: Marker | undefined;
+  x: number;
+  onClose: () => void;
+}) {
+  const [label, setLabel] = useState(marker?.label ?? '');
+  if (!marker) return null;
+  const s = useTimelineStore.getState();
+  const save = () => {
+    if (label.trim() && label !== marker.label) s.updateMarker(marker.id, { label: label.trim() });
+    onClose();
+  };
+  return (
+    <div
+      className="marker-editor"
+      style={{ left: Math.max(4, x - 8) }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <input
+        autoFocus
+        value={label}
+        aria-label="Marker name"
+        onChange={(e) => setLabel(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save();
+          if (e.key === 'Escape') onClose();
+        }}
+        onBlur={save}
+      />
+      <button
+        className="btn"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          s.removeMarker(marker.id);
+          onClose();
+        }}
+      >
+        Delete
+      </button>
+    </div>
   );
 }
