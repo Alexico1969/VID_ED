@@ -1,7 +1,9 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { IpcChannels } from '@shared/ipc';
+import { MEDIA_EXTENSIONS } from '@shared/media';
 import { detectFfmpeg } from './ffmpeg';
+import { MediaService, type Tools } from './media';
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -28,6 +30,8 @@ function createWindow(): void {
     if (url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
   });
+  // A file dropped outside a drop zone would otherwise navigate the window to it.
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
 
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   if (!app.isPackaged && devUrl) {
@@ -37,12 +41,50 @@ function createWindow(): void {
   }
 }
 
-function registerIpc(): void {
+/** Resolves FFmpeg once; retries on the next call if it was missing. */
+function toolsResolver(): () => Promise<Tools> {
+  let pending: Promise<Tools> | null = null;
+  return () => {
+    pending ??= detectFfmpeg().then((s) => {
+      if (!s.ffmpeg || !s.ffprobe) throw new Error(s.errors.join(' '));
+      return { ffmpeg: s.ffmpeg.path, ffprobe: s.ffprobe.path };
+    });
+    pending.catch(() => (pending = null));
+    return pending;
+  };
+}
+
+function registerIpc(media: MediaService): void {
   ipcMain.handle(IpcChannels.detectFfmpeg, () => detectFfmpeg());
+
+  ipcMain.handle(IpcChannels.openMediaDialog, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const all = [...MEDIA_EXTENSIONS.video, ...MEDIA_EXTENSIONS.audio, ...MEDIA_EXTENSIONS.image];
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import media',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Media', extensions: all },
+        { name: 'Video', extensions: [...MEDIA_EXTENSIONS.video] },
+        { name: 'Audio', extensions: [...MEDIA_EXTENSIONS.audio] },
+        { name: 'Images', extensions: [...MEDIA_EXTENSIONS.image] },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    return result.canceled ? [] : result.filePaths;
+  });
+
+  ipcMain.handle(IpcChannels.probeMedia, (_e, path: string) => media.probe(path));
+  ipcMain.handle(IpcChannels.mediaThumbnail, (_e, id: string) => media.thumbnail(id));
+  ipcMain.handle(IpcChannels.mediaWaveform, (_e, id: string) => media.waveform(id));
 }
 
 void app.whenReady().then(() => {
-  registerIpc();
+  const media = new MediaService(join(app.getPath('userData'), 'media-cache'), toolsResolver());
+  registerIpc(media);
   createWindow();
 
   app.on('activate', () => {

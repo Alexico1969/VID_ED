@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FfmpegStatus } from '@shared/ipc';
+import { Inspector } from './components/Inspector';
+import { MediaBin } from './components/MediaBin';
 
 type Status =
   | { state: 'loading' }
@@ -24,20 +26,18 @@ export function App() {
       </header>
 
       <main className="workspace">
-        <section className="panel media-bin">
-          <h2>Media</h2>
-          <p className="placeholder">Import comes in phase 1</p>
-        </section>
+        <MediaBin />
         <section className="panel preview">
-          <h2>Preview</h2>
+          <div className="panel-header">
+            <h2>Preview</h2>
+          </div>
           <div className="viewer" />
         </section>
-        <section className="panel inspector">
-          <h2>Inspector</h2>
-          <p className="placeholder">No clip selected</p>
-        </section>
+        <Inspector />
         <section className="panel timeline">
-          <h2>Timeline</h2>
+          <div className="panel-header">
+            <h2>Timeline</h2>
+          </div>
           <p className="placeholder">Timeline comes in phase 3</p>
         </section>
       </main>
