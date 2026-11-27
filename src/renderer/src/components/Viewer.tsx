@@ -4,19 +4,44 @@ import { mediaUrl } from '@shared/mediaUrl';
 import { formatDuration } from '../lib/format';
 import { frameAt, frameCount, formatTimecode, lastFrameIndex } from '../lib/timecode';
 import { PlayerController, type PlayerSnapshot } from '../player/controller';
-import { useMediaStore } from '../state/media';
+import { useMediaStore, type MediaItem } from '../state/media';
+import { useTimelineStore } from '../state/timeline';
+import { isTypingTarget, useUiStore } from '../state/ui';
 import { WaveformCanvas } from './WaveformCanvas';
 
 /** Source viewer for the clip selected in the media bin. */
 export function Viewer() {
   const item = useMediaStore((s) => s.items.find((i) => i.path === s.selectedPath));
   const info = item?.status === 'ready' ? item.info : undefined;
+  const setActivePanel = useUiStore((s) => s.setActivePanel);
+
+  const append = () => {
+    if (!info || !item) return;
+    useTimelineStore.getState().appendMedia(info, { in: item.markIn, out: item.markOut });
+  };
+
+  // E appends the source (or its marked range) to the timeline.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'e' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingTarget(e.target) || useUiStore.getState().activePanel === 'timeline') return;
+      e.preventDefault();
+      append();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
-    <section className="panel preview">
+    <section className="panel preview" onPointerDownCapture={() => setActivePanel('source')}>
       <div className="panel-header">
         <h2>Preview</h2>
         {info && <span className="clip-name">{info.name}</span>}
+        {info && (
+          <button className="btn append" onClick={append} title="Append to timeline (E)">
+            Add to timeline
+          </button>
+        )}
       </div>
       {!info ? (
         <div className="viewer">
@@ -30,13 +55,14 @@ export function Viewer() {
         </div>
       ) : (
         // Keyed so each clip gets a fresh controller and media element.
-        <Player key={info.id} info={info} waveform={item?.waveform ?? null} />
+        <Player key={info.id} info={info} item={item!} />
       )}
     </section>
   );
 }
 
-function Player({ info, waveform }: { info: MediaInfo; waveform: Waveform | null }) {
+function Player({ info, item }: { info: MediaInfo; item: MediaItem }) {
+  const waveform = item.waveform ?? null;
   const [controller] = useState(
     () =>
       new PlayerController({
@@ -45,7 +71,7 @@ function Player({ info, waveform }: { info: MediaInfo; waveform: Waveform | null
       }),
   );
   const snap = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  usePlayerShortcuts(controller);
+  usePlayerShortcuts(controller, info, item.path);
 
   const attach = useCallback(
     (el: HTMLMediaElement | null) => {
@@ -86,11 +112,28 @@ function Player({ info, waveform }: { info: MediaInfo; waveform: Waveform | null
         progress={progress}
         disabled={!snap.ready || snap.errorCode !== null}
         waveform={info.kind === 'video' ? waveform : null}
+        marks={markFractions(item, snap.durationSec)}
         onSeek={(p) => controller.seek(p * snap.durationSec)}
       />
-      <Transport controller={controller} snap={snap} info={info} />
+      <Transport controller={controller} snap={snap} info={info} item={item} />
     </>
   );
+}
+
+function markFractions(item: MediaItem, durationSec: number) {
+  if (durationSec <= 0 || (item.markIn === undefined && item.markOut === undefined)) return null;
+  const d = durationSec * 1e6;
+  return { from: (item.markIn ?? 0) / d, to: (item.markOut ?? d) / d };
+}
+
+/** Mark positions on frame boundaries: in = start of the current frame, out = its end. */
+function markTimes(timeSec: number, info: MediaInfo) {
+  const fps = info.video?.fps;
+  const durUs = info.durationUs ?? Number.POSITIVE_INFINITY;
+  if (!fps) return { markIn: timeSec * 1e6, markOut: Math.min(durUs, timeSec * 1e6) };
+  const n = frameAt(timeSec, fps);
+  const frameStart = (k: number) => Math.round((k * 1e6 * fps.den) / fps.num);
+  return { markIn: frameStart(n), markOut: Math.min(durUs, frameStart(n + 1)) };
 }
 
 function errorText(code: number, info: MediaInfo): string {
@@ -107,11 +150,13 @@ function Scrubber({
   progress,
   disabled,
   waveform,
+  marks,
   onSeek,
 }: {
   progress: number;
   disabled: boolean;
   waveform: Waveform | null;
+  marks: { from: number; to: number } | null;
   onSeek: (fraction: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -139,6 +184,12 @@ function Scrubber({
       }}
     >
       {waveform && <WaveformCanvas waveform={waveform} className="scrubber-wave" />}
+      {marks && (
+        <div
+          className="scrubber-marks"
+          style={{ left: `${marks.from * 100}%`, width: `${(marks.to - marks.from) * 100}%` }}
+        />
+      )}
       <div className="scrubber-fill" style={{ width: `${progress * 100}%` }} />
       <div className="scrubber-head" style={{ left: `${progress * 100}%` }} />
     </div>
@@ -149,10 +200,12 @@ function Transport({
   controller,
   snap,
   info,
+  item,
 }: {
   controller: PlayerController;
   snap: PlayerSnapshot;
   info: MediaInfo;
+  item: MediaItem;
 }) {
   const fps = info.video?.fps ?? null;
   // When the element parks at its very end, show the last real frame rather than one past it.
@@ -223,6 +276,26 @@ function Transport({
           </span>
         )}
       </div>
+      {(item.markIn !== undefined || item.markOut !== undefined) && (
+        <div className="marks" aria-label="Marked range">
+          <span title="In (I)">I {fmtMark(item.markIn ?? 0, info)}</span>
+          <span title="Out (O): last included frame">
+            O {fmtMark(Math.max(0, (item.markOut ?? info.durationUs ?? 0) - 1), info)}
+          </span>
+          <button
+            className="mark-clear"
+            title="Clear marks (Alt+X)"
+            aria-label="Clear marks"
+            onClick={() =>
+              useMediaStore
+                .getState()
+                .setMarks(item.path, { markIn: undefined, markOut: undefined })
+            }
+          >
+            ×
+          </button>
+        </div>
+      )}
       <div className="timecode" aria-label="Timecode">
         <span className="tc-current">{current}</span>
         <span className="tc-sep">/</span>
@@ -232,16 +305,40 @@ function Transport({
   );
 }
 
-/** Window-level shortcuts for the active viewer. Ignored while typing in a field. */
-function usePlayerShortcuts(controller: PlayerController) {
+function fmtMark(us: number, info: MediaInfo): string {
+  const fps = info.video?.fps;
+  return fps ? formatTimecode(frameAt(us / 1e6, fps), fps) : formatDuration(us, true);
+}
+
+/**
+ * Window-level shortcuts for the viewer. Inactive while the timeline panel owns the keyboard
+ * or while typing in a field.
+ */
+function usePlayerShortcuts(controller: PlayerController, info: MediaInfo, path: string) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target) || useUiStore.getState().activePanel === 'timeline') return;
+      const setMarks = (m: { markIn?: number; markOut?: number }) =>
+        useMediaStore.getState().setMarks(path, m);
+
+      if (e.altKey && e.key.toLowerCase() === 'x') {
+        setMarks({ markIn: undefined, markOut: undefined });
+        e.preventDefault();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
 
       const big = e.shiftKey ? 10 : 1;
+      const marks = () => markTimes(controller.getSnapshot().timeSec, info);
       switch (e.key) {
+        case 'i':
+        case 'I':
+          setMarks({ markIn: marks().markIn });
+          break;
+        case 'o':
+        case 'O':
+          setMarks({ markOut: marks().markOut });
+          break;
         case ' ':
           controller.togglePlay();
           break;
@@ -276,5 +373,5 @@ function usePlayerShortcuts(controller: PlayerController) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [controller]);
+  }, [controller, info, path]);
 }

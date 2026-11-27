@@ -1,0 +1,145 @@
+import { create } from 'zustand';
+import type { MediaInfo } from '@shared/media';
+import { emptyTimeline, type Timeline, type TrackKind, type Us } from '@shared/timeline';
+import {
+  addMedia,
+  addTrack,
+  appendMedia,
+  deleteClips,
+  quantize,
+  randomId,
+  splitAt,
+  type IdFactory,
+  type MediaSource,
+  type SourceRange,
+} from '../timeline/ops';
+
+export const HISTORY_LIMIT = 200;
+
+export function mediaSource(info: MediaInfo): MediaSource {
+  return {
+    mediaId: info.id,
+    name: info.name,
+    kind: info.kind,
+    durationUs: info.kind === 'image' ? null : info.durationUs,
+    fps: info.video?.fps ?? null,
+  };
+}
+
+interface TimelineState {
+  timeline: Timeline;
+  /** Undo stack (oldest first) and redo stack (next redo last). */
+  past: Timeline[];
+  future: Timeline[];
+  selection: string[];
+  playheadUs: Us;
+  snapping: boolean;
+
+  /** Replaces the timeline as one undoable step (no-op if unchanged). */
+  commit(next: Timeline): void;
+  undo(): void;
+  redo(): void;
+
+  select(ids: string[], mode?: 'replace' | 'toggle'): void;
+  setPlayhead(us: Us): void;
+  toggleSnapping(): void;
+
+  appendMedia(info: MediaInfo, range?: SourceRange): void;
+  dropMedia(info: MediaInfo, trackId: string, start: Us, range?: SourceRange): void;
+  splitAtPlayhead(): void;
+  deleteSelection(): void;
+  addTrack(kind: TrackKind): void;
+  selectAll(): void;
+}
+
+export function createTimelineStore(newId: IdFactory = randomId) {
+  return create<TimelineState>()((set, get) => {
+    /** Commits and selects `selection` (pruned to clips that still exist). */
+    const apply = (next: Timeline, selection?: string[]) => {
+      get().commit(next);
+      const ids = new Set(get().timeline.clips.map((c) => c.id));
+      set((s) => ({ selection: (selection ?? s.selection).filter((id) => ids.has(id)) }));
+    };
+
+    return {
+      timeline: emptyTimeline(),
+      past: [],
+      future: [],
+      selection: [],
+      playheadUs: 0,
+      snapping: true,
+
+      commit(next) {
+        const { timeline, past } = get();
+        if (next === timeline) return;
+        set({ timeline: next, past: [...past, timeline].slice(-HISTORY_LIMIT), future: [] });
+      },
+
+      undo() {
+        const { past, future, timeline } = get();
+        const prev = past.at(-1);
+        if (!prev) return;
+        set({ timeline: prev, past: past.slice(0, -1), future: [...future, timeline] });
+        pruneSelection();
+      },
+
+      redo() {
+        const { past, future, timeline } = get();
+        const next = future.at(-1);
+        if (!next) return;
+        set({ timeline: next, future: future.slice(0, -1), past: [...past, timeline] });
+        pruneSelection();
+      },
+
+      select(ids, mode = 'replace') {
+        if (mode === 'replace') return set({ selection: [...new Set(ids)] });
+        const current = new Set(get().selection);
+        for (const id of ids) {
+          if (current.has(id)) current.delete(id);
+          else current.add(id);
+        }
+        set({ selection: [...current] });
+      },
+
+      setPlayhead(us) {
+        set({ playheadUs: Math.max(0, quantize(us, get().timeline.fps)) });
+      },
+
+      toggleSnapping: () => set((s) => ({ snapping: !s.snapping })),
+
+      appendMedia(info, range) {
+        const result = appendMedia(get().timeline, mediaSource(info), range, newId);
+        if (result) apply(result.timeline, [result.clipId]);
+      },
+
+      dropMedia(info, trackId, start, range) {
+        const result = addMedia(get().timeline, mediaSource(info), trackId, start, range, newId);
+        apply(result.timeline, [result.clipId]);
+      },
+
+      splitAtPlayhead() {
+        const { timeline, playheadUs, selection } = get();
+        const { timeline: next } = splitAt(timeline, playheadUs, selection, newId);
+        apply(next);
+      },
+
+      deleteSelection() {
+        const { timeline, selection } = get();
+        apply(deleteClips(timeline, selection), []);
+      },
+
+      addTrack(kind) {
+        apply(addTrack(get().timeline, kind, newId));
+      },
+
+      selectAll: () => set({ selection: get().timeline.clips.map((c) => c.id) }),
+    };
+
+    function pruneSelection() {
+      const ids = new Set(get().timeline.clips.map((c) => c.id));
+      set((s) => ({ selection: s.selection.filter((id) => ids.has(id)) }));
+    }
+  });
+}
+
+export const useTimelineStore = createTimelineStore();

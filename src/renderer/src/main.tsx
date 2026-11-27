@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { useMediaStore } from './state/media';
+import { useTimelineStore } from './state/timeline';
 import './styles.css';
 
 // Dropping a file anywhere outside the media bin must not open it in the window.
@@ -11,7 +12,7 @@ for (const type of ['dragover', 'drop'] as const) {
 
 // Dev-only handle for driving the app from DevTools or automation.
 if (import.meta.env.DEV) {
-  (window as Window & { __videoed?: unknown }).__videoed = { useMediaStore };
+  (window as Window & { __videoed?: unknown }).__videoed = { useMediaStore, useTimelineStore };
 }
 
 const root = document.getElementById('root');

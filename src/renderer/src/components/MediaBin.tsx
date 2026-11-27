@@ -1,7 +1,11 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { formatDuration, formatFps } from '../lib/format';
 import { useMediaStore, type MediaItem } from '../state/media';
+import { useUiStore } from '../state/ui';
 import { WaveformCanvas } from './WaveformCanvas';
+
+/** Drag payload type for media dragged from the bin to the timeline. */
+const MEDIA_DRAG_TYPE = 'application/x-videoed-media';
 
 const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
 
@@ -19,6 +23,7 @@ export function MediaBin() {
   return (
     <section
       className={`panel media-bin${dragging ? ' dragging' : ''}`}
+      onPointerDownCapture={() => useUiStore.getState().setActivePanel('media')}
       onDragEnter={(e) => {
         if (!hasFiles(e)) return;
         e.preventDefault();
@@ -80,7 +85,14 @@ function MediaCard({ item }: { item: MediaItem }) {
   return (
     <button
       className={`media-card${selected ? ' selected' : ''}${item.status === 'error' ? ' failed' : ''}`}
-      title={`${item.path}\nDelete to remove from the bin`}
+      title={`${item.path}\nDrag onto the timeline to add · Delete to remove from the bin`}
+      draggable={item.status === 'ready'}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(MEDIA_DRAG_TYPE, item.path);
+        e.dataTransfer.effectAllowed = 'copy';
+        useUiStore.getState().setDraggingMedia(item.path);
+      }}
+      onDragEnd={() => useUiStore.getState().setDraggingMedia(null)}
       onClick={() => select(item.path)}
       onKeyDown={(e) => {
         if (e.key === 'Delete' || e.key === 'Backspace') remove(item.path);

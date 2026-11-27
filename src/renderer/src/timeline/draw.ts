@@ -1,0 +1,229 @@
+import type { Waveform } from '@shared/media';
+import type { Clip, Timeline, Us } from '@shared/timeline';
+import { formatTimecode, frameAt } from '../lib/timecode';
+import { bucketMax } from '../lib/waveform';
+import { clipEnd } from './ops';
+import { RULER_HEIGHT, rulerStep, timeToX, xToTime, type Row, type View } from './view';
+
+export interface ClipAssets {
+  thumb?: HTMLImageElement;
+  waveform?: Waveform | null;
+}
+
+export interface DrawState {
+  timeline: Timeline;
+  rows: readonly Row[];
+  view: View;
+  selection: ReadonlySet<string>;
+  playheadUs: Us;
+  assets: ReadonlyMap<string, ClipAssets>;
+  /** Vertical guide shown while a drag is snapped. */
+  snapAt?: Us | null;
+  /** Where media dragged in from the bin would land. */
+  ghost?: { trackId: string; start: Us; duration: Us; name: string } | null;
+}
+
+const C = {
+  bg: '#1a1b1f',
+  laneVideo: '#1f2126',
+  laneAudio: '#1c1f22',
+  laneLine: '#2c2f35',
+  ruler: '#16171a',
+  tick: '#4a4f58',
+  label: '#8b8f98',
+  video: '#2f5d8f',
+  image: '#6a4c93',
+  audio: '#2f7a5a',
+  clipText: '#e6e7ea',
+  selected: '#ffd54a',
+  playhead: '#ff5a5a',
+  snap: '#ffd54a',
+  ghost: 'rgb(78 161 255 / 35%)',
+};
+
+const KIND_COLOR: Record<Clip['kind'], string> = {
+  video: C.video,
+  image: C.image,
+  audio: C.audio,
+};
+
+/** Draws the whole timeline. `width`/`height` are CSS pixels; the context is pre-scaled by DPR. */
+export function drawTimeline(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  s: DrawState,
+) {
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, width, height);
+
+  for (const row of s.rows) {
+    ctx.fillStyle = row.track.kind === 'video' ? C.laneVideo : C.laneAudio;
+    ctx.fillRect(0, row.y, width, row.height);
+    ctx.fillStyle = C.laneLine;
+    ctx.fillRect(0, row.y + row.height - 1, width, 1);
+  }
+
+  const rowById = new Map(s.rows.map((r) => [r.track.id, r]));
+  for (const clip of s.timeline.clips) {
+    const row = rowById.get(clip.trackId);
+    if (row) drawClip(ctx, clip, row, s, width);
+  }
+
+  if (s.ghost) {
+    const row = rowById.get(s.ghost.trackId);
+    if (row) {
+      const x0 = timeToX(s.ghost.start, s.view);
+      const x1 = timeToX(s.ghost.start + s.ghost.duration, s.view);
+      ctx.fillStyle = C.ghost;
+      ctx.fillRect(x0, row.y + 2, Math.max(2, x1 - x0), row.height - 5);
+    }
+  }
+
+  drawRuler(ctx, width, s);
+
+  if (s.snapAt != null) {
+    const x = Math.round(timeToX(s.snapAt, s.view)) + 0.5;
+    ctx.strokeStyle = C.snap;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, RULER_HEIGHT);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Playhead on top of everything.
+  const px = Math.round(timeToX(s.playheadUs, s.view)) + 0.5;
+  if (px >= -8 && px <= width + 8) {
+    ctx.strokeStyle = C.playhead;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px, RULER_HEIGHT - 6);
+    ctx.lineTo(px, height);
+    ctx.stroke();
+    ctx.fillStyle = C.playhead;
+    ctx.beginPath();
+    ctx.moveTo(px - 6, 2);
+    ctx.lineTo(px + 6, 2);
+    ctx.lineTo(px + 6, RULER_HEIGHT - 10);
+    ctx.lineTo(px, RULER_HEIGHT - 4);
+    ctx.lineTo(px - 6, RULER_HEIGHT - 10);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawRuler(ctx: CanvasRenderingContext2D, width: number, s: DrawState) {
+  const { view, timeline } = s;
+  ctx.fillStyle = C.ruler;
+  ctx.fillRect(0, 0, width, RULER_HEIGHT);
+  ctx.fillStyle = C.laneLine;
+  ctx.fillRect(0, RULER_HEIGHT - 1, width, 1);
+
+  const { majorUs, minorUs } = rulerStep(view.pxPerSec, timeline.fps);
+  const startUs = Math.max(0, xToTime(0, view));
+  const endUs = xToTime(width, view);
+
+  ctx.fillStyle = C.tick;
+  if ((minorUs / 1e6) * view.pxPerSec >= 6) {
+    for (let t = Math.floor(startUs / minorUs) * minorUs; t <= endUs; t += minorUs) {
+      ctx.fillRect(Math.round(timeToX(t, view)), RULER_HEIGHT - 6, 1, 5);
+    }
+  }
+  ctx.font = '10px ui-monospace, Consolas, monospace';
+  ctx.textBaseline = 'top';
+  for (let t = Math.floor(startUs / majorUs) * majorUs; t <= endUs; t += majorUs) {
+    const x = Math.round(timeToX(t, view));
+    ctx.fillStyle = C.tick;
+    ctx.fillRect(x, RULER_HEIGHT - 12, 1, 11);
+    ctx.fillStyle = C.label;
+    ctx.fillText(formatTimecode(frameAt(t / 1e6, timeline.fps), timeline.fps), x + 4, 4);
+  }
+}
+
+function drawClip(
+  ctx: CanvasRenderingContext2D,
+  clip: Clip,
+  row: Row,
+  s: DrawState,
+  width: number,
+) {
+  const x0 = timeToX(clip.start, s.view);
+  const x1 = timeToX(clipEnd(clip), s.view);
+  if (x1 < 0 || x0 > width) return;
+  const y = row.y + 2;
+  const h = row.height - 5;
+  const w = Math.max(1, x1 - x0);
+  const selected = s.selection.has(clip.id);
+  const assets = s.assets.get(clip.mediaId);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x0, y, w, h, 3);
+  ctx.fillStyle = KIND_COLOR[clip.kind];
+  ctx.fill();
+  ctx.clip();
+
+  // Thumbnail at the clip's head for video and stills.
+  const thumb = assets?.thumb;
+  if (thumb?.complete && thumb.naturalWidth > 0 && clip.kind !== 'audio' && w > 24) {
+    const th = h - 16;
+    const tw = Math.min(w, (thumb.naturalWidth / thumb.naturalHeight) * th);
+    ctx.drawImage(thumb, Math.max(x0, 0), y + 14, tw, th);
+  }
+
+  // Waveform: full height for audio, bottom strip for video with sound.
+  const wave = assets?.waveform;
+  if (wave && wave.peaks.length > 0 && clip.kind !== 'image' && w > 4) {
+    const wy = clip.kind === 'audio' ? y + 14 : y + h * 0.62;
+    const wh = clip.kind === 'audio' ? h - 16 : h * 0.36;
+    drawWaveSlice(ctx, wave, clip, Math.max(0, x0), Math.min(width, x1), x0, x1, wy, wh);
+  }
+
+  // Name label.
+  if (w > 30) {
+    ctx.fillStyle = 'rgb(0 0 0 / 35%)';
+    ctx.fillRect(x0, y, w, 14);
+    ctx.fillStyle = C.clipText;
+    ctx.font = '11px system-ui, "Segoe UI", sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(clip.name, Math.max(x0, 0) + 4, y + 1.5, Math.max(0, x1 - Math.max(x0, 0) - 8));
+  }
+  ctx.restore();
+
+  ctx.lineWidth = selected ? 2 : 1;
+  ctx.strokeStyle = selected ? C.selected : 'rgb(0 0 0 / 50%)';
+  ctx.beginPath();
+  ctx.roundRect(x0 + 0.5, y + 0.5, w - 1, h - 1, 3);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+}
+
+/** Draws the part of a waveform covered by the clip's in/out, for its visible pixels only. */
+function drawWaveSlice(
+  ctx: CanvasRenderingContext2D,
+  wave: Waveform,
+  clip: Clip,
+  visX0: number,
+  visX1: number,
+  x0: number,
+  x1: number,
+  y: number,
+  h: number,
+) {
+  const pps = wave.peaksPerSecond;
+  const fullW = x1 - x0;
+  const fromPeak = ((clip.in + ((visX0 - x0) / fullW) * clip.duration) / 1e6) * pps;
+  const toPeak = ((clip.in + ((visX1 - x0) / fullW) * clip.duration) / 1e6) * pps;
+  const slice = wave.peaks.slice(Math.floor(fromPeak), Math.ceil(toPeak));
+  const cols = Math.max(1, Math.round(visX1 - visX0));
+  const peaks = bucketMax(slice, cols);
+  ctx.fillStyle = 'rgb(255 255 255 / 55%)';
+  const mid = y + h / 2;
+  for (let i = 0; i < peaks.length; i++) {
+    const ph = Math.max(1, (peaks[i]! / 255) * h);
+    ctx.fillRect(visX0 + i, mid - ph / 2, 1, ph);
+  }
+}

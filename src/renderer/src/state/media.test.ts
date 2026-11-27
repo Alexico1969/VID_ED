@@ -91,6 +91,20 @@ describe('media store', () => {
     expect(useMediaStore.getState().items[0]).toMatchObject({ status: 'ready', thumbnail: null });
   });
 
+  it('sets marks and drops the other mark when they cross', async () => {
+    installApi();
+    await useMediaStore.getState().importPaths(['/a.mp4']);
+    const { setMarks } = useMediaStore.getState();
+    setMarks('/a.mp4', { markIn: 100, markOut: 500 });
+    expect(useMediaStore.getState().items[0]).toMatchObject({ markIn: 100, markOut: 500 });
+    setMarks('/a.mp4', { markIn: 600 }); // past the out: out is dropped
+    expect(useMediaStore.getState().items[0]).toMatchObject({ markIn: 600, markOut: undefined });
+    setMarks('/a.mp4', { markOut: 200 }); // before the in: in is dropped
+    expect(useMediaStore.getState().items[0]).toMatchObject({ markIn: undefined, markOut: 200 });
+    setMarks('/a.mp4', { markIn: undefined, markOut: undefined });
+    expect(useMediaStore.getState().items[0]!.markOut).toBeUndefined();
+  });
+
   it('removes items and clears the selection', async () => {
     installApi();
     await useMediaStore.getState().importPaths(['/a.mp4', '/c.mp4']);

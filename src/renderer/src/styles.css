@@ -246,6 +246,128 @@ body {
   color: var(--muted);
 }
 
+.btn.append {
+  margin-left: auto;
+  flex: none;
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.btn.toggle.on {
+  background: #253246;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.scrubber-marks {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgb(255 213 74 / 22%);
+  border-left: 2px solid #ffd54a;
+  border-right: 2px solid #ffd54a;
+  pointer-events: none;
+}
+
+.marks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  color: #ffd54a;
+}
+.mark-clear {
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.mark-clear:hover {
+  color: var(--text);
+}
+
+/* Timeline */
+
+.timeline {
+  padding-bottom: 0;
+}
+
+.timeline-toolbar {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.toolbar-group h2 {
+  margin-right: 8px;
+}
+.toolbar-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
+.playhead-tc {
+  color: #ff8a8a;
+}
+
+.timeline-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0 -12px;
+  border-top: 1px solid var(--border);
+}
+.timeline-body {
+  display: flex;
+  min-height: 100%;
+}
+.track-headers {
+  flex: none;
+  width: 56px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.track-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.track-header.video {
+  color: #7fb2ea;
+}
+.track-header.audio {
+  color: #74c9a3;
+}
+.ruler-spacer {
+  height: 26px;
+}
+.lanes {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.lanes canvas {
+  display: block;
+  outline: none;
+}
+.lanes canvas:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
 .placeholder {
   color: var(--muted);
   margin: 0;

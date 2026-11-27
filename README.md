@@ -28,7 +28,35 @@ Desktop video editor built with Electron, React, TypeScript and FFmpeg.
 | ← / →              | Step one frame (audio: 100 ms)                        |
 | Shift + ← / →      | Step ten frames                                       |
 | Home / End         | First / last frame                                    |
+| I / O              | Mark in / out                                         |
+| Alt + X            | Clear marks                                           |
+| E                  | Append source (or its marked range) to the timeline   |
 | Delete (media bin) | Remove the focused item from the bin                  |
+
+Shortcuts go to whichever panel you last clicked: the media bin and viewer share the
+viewer shortcuts; the timeline has its own.
+
+## Timeline shortcuts
+
+| Key / gesture                             | Action                                                   |
+| ----------------------------------------- | -------------------------------------------------------- |
+| Drag from media bin                       | Place a clip (overwrites what's underneath)              |
+| Click / Shift+click                       | Select / add to selection                                |
+| Drag clip                                 | Move in time or to another track of the same kind        |
+| Drag clip edge                            | Trim                                                     |
+| Hold Alt while dragging                   | Bypass snapping                                          |
+| Click or drag ruler                       | Move the playhead                                        |
+| ← / →, Shift + ← / →                      | Playhead one / ten frames                                |
+| ↑ / ↓                                     | Previous / next edit point                               |
+| Home / End                                | Start / end of the timeline                              |
+| S or Ctrl + K                             | Split at the playhead (selected clips, else all)         |
+| Delete / Backspace                        | Delete selected clips                                    |
+| Ctrl + A                                  | Select all                                               |
+| N                                         | Toggle snapping                                          |
+| = / - / \                                 | Zoom in / out / fit                                      |
+| Ctrl + wheel                              | Zoom around the pointer; wheel scrolls; middle-drag pans |
+| Double-click clip                         | Open its source in the viewer                            |
+| Ctrl + Z / Ctrl + Shift + Z (or Ctrl + Y) | Undo / redo (any panel)                                  |
 
 ## Layout
 

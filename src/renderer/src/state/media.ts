@@ -12,6 +12,9 @@ export interface MediaItem {
   /** undefined = still loading, null = none (audio-only or failed). */
   thumbnail?: string | null;
   waveform?: Waveform | null;
+  /** Source in/out marks (microseconds), set in the viewer with I and O. */
+  markIn?: number;
+  markOut?: number;
 }
 
 interface MediaState {
@@ -21,6 +24,8 @@ interface MediaState {
   importPaths(paths: string[]): Promise<void>;
   select(path: string | null): void;
   remove(path: string): void;
+  /** Sets or clears (undefined) marks. An in after the out (or vice versa) drops the other mark. */
+  setMarks(path: string, marks: { markIn?: number; markOut?: number }): void;
 }
 
 export const useMediaStore = create<MediaState>()((set, get) => {
@@ -80,6 +85,20 @@ export const useMediaStore = create<MediaState>()((set, get) => {
       set((s) => ({
         items: s.items.filter((i) => i.path !== path),
         selectedPath: s.selectedPath === path ? null : s.selectedPath,
+      })),
+
+    setMarks: (path, marks) =>
+      set((s) => ({
+        items: s.items.map((it) => {
+          if (it.path !== path) return it;
+          let markIn = 'markIn' in marks ? marks.markIn : it.markIn;
+          let markOut = 'markOut' in marks ? marks.markOut : it.markOut;
+          if (markIn !== undefined && markOut !== undefined && markIn >= markOut) {
+            if ('markIn' in marks) markOut = undefined;
+            else markIn = undefined;
+          }
+          return { ...it, markIn, markOut };
+        }),
       })),
   };
 });

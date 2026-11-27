@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import type { FfmpegStatus } from '@shared/ipc';
 import { Inspector } from './components/Inspector';
 import { MediaBin } from './components/MediaBin';
+import { Timeline } from './components/Timeline';
 import { Viewer } from './components/Viewer';
+import { useTimelineStore } from './state/timeline';
+import { isTypingTarget } from './state/ui';
 
 type Status =
   | { state: 'loading' }
@@ -19,6 +22,21 @@ export function App() {
       .catch((err: unknown) => setStatus({ state: 'error', message: String(err) }));
   }, []);
 
+  // Undo/redo work from any panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      const tl = useTimelineStore.getState();
+      if (k === 'z' && !e.shiftKey) tl.undo();
+      else if ((k === 'z' && e.shiftKey) || k === 'y') tl.redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
     <div className="app">
       <header className="topbar">
@@ -30,12 +48,7 @@ export function App() {
         <MediaBin />
         <Viewer />
         <Inspector />
-        <section className="panel timeline">
-          <div className="panel-header">
-            <h2>Timeline</h2>
-          </div>
-          <p className="placeholder">Timeline comes in phase 3</p>
-        </section>
+        <Timeline />
       </main>
 
       {status.state === 'done' && status.result.errors.length > 0 && (
