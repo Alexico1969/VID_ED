@@ -92,6 +92,11 @@ export class MediaService {
     return JSON.parse(await readFile(file, 'utf8')) as Waveform;
   }
 
+  /** Info for a previously probed file, or undefined. */
+  get(id: string): MediaInfo | undefined {
+    return this.registry.get(id);
+  }
+
   private lookup(id: string): MediaInfo {
     const info = this.registry.get(id);
     if (!info) throw new Error('Unknown media id; probe the file first');

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FfmpegStatus } from '@shared/ipc';
 import { Inspector } from './components/Inspector';
 import { MediaBin } from './components/MediaBin';
+import { Viewer } from './components/Viewer';
 
 type Status =
   | { state: 'loading' }
@@ -27,12 +28,7 @@ export function App() {
 
       <main className="workspace">
         <MediaBin />
-        <section className="panel preview">
-          <div className="panel-header">
-            <h2>Preview</h2>
-          </div>
-          <div className="viewer" />
-        </section>
+        <Viewer />
         <Inspector />
         <section className="panel timeline">
           <div className="panel-header">

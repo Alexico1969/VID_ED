@@ -1,9 +1,18 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
 import { IpcChannels } from '@shared/ipc';
 import { MEDIA_EXTENSIONS } from '@shared/media';
 import { detectFfmpeg } from './ffmpeg';
 import { MediaService, type Tools } from './media';
+import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
+
+// Must run before the app is ready. `stream` lets <video> issue range requests while playing.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: MEDIA_SCHEME,
+    privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true },
+  },
+]);
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -85,6 +94,10 @@ function registerIpc(media: MediaService): void {
 void app.whenReady().then(() => {
   const media = new MediaService(join(app.getPath('userData'), 'media-cache'), toolsResolver());
   registerIpc(media);
+  protocol.handle(
+    MEDIA_SCHEME,
+    createMediaHandler((id) => media.get(id)),
+  );
   createWindow();
 
   app.on('activate', () => {

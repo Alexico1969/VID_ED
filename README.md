@@ -19,6 +19,17 @@ Desktop video editor built with Electron, React, TypeScript and FFmpeg.
 | `npm run typecheck` | TypeScript for main/preload and renderer |
 | `npm run format`    | Prettier                                 |
 
+## Viewer shortcuts
+
+| Key                | Action                                                |
+| ------------------ | ----------------------------------------------------- |
+| Space              | Play / pause                                          |
+| J / K / L          | Shuttle reverse / stop / forward (repeat: 2×, 4×, 8×) |
+| ← / →              | Step one frame (audio: 100 ms)                        |
+| Shift + ← / →      | Step ten frames                                       |
+| Home / End         | First / last frame                                    |
+| Delete (media bin) | Remove the focused item from the bin                  |
+
 ## Layout
 
 ```
@@ -30,4 +41,6 @@ src/
 ```
 
 The renderer is sandboxed with context isolation; it only reaches Node through the typed
-`window.api` defined in `src/shared/ipc.ts`.
+`window.api` defined in `src/shared/ipc.ts`. Media bytes are streamed to `<video>`/`<audio>`
+through the `media://clip/<id>` protocol, which supports HTTP range requests and only serves
+files that have been probed.
