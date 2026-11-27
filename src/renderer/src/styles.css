@@ -364,6 +364,74 @@ body {
   color: var(--bad);
 }
 
+/* Project */
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.project-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.project-name {
+  margin-right: 8px;
+  max-width: 260px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.dirty-dot {
+  margin-left: 4px;
+  color: #ffd54a;
+}
+
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--border);
+}
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 12px;
+  background: #2d2615;
+  color: #ffd54a;
+}
+.notice-close {
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.media-row {
+  position: relative;
+}
+/* Keep long names clear of the Relink button. */
+.media-row:has(.relink) .card-meta {
+  padding-right: 72px;
+}
+.btn.relink {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
 /* Export */
 
 .topbar-actions {

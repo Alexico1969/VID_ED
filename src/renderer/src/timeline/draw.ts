@@ -7,6 +7,8 @@ import { RULER_HEIGHT, rulerStep, timeToX, xToTime, type Row, type View } from '
 
 export interface ClipAssets {
   thumb?: HTMLImageElement;
+  /** The clip's media is missing (drawn hatched red). */
+  offline?: boolean;
   waveform?: Waveform | null;
 }
 
@@ -34,6 +36,7 @@ const C = {
   video: '#2f5d8f',
   image: '#6a4c93',
   audio: '#2f7a5a',
+  offline: '#6e2a2a',
   clipText: '#e6e7ea',
   selected: '#ffd54a',
   playhead: '#ff5a5a',
@@ -158,13 +161,38 @@ function drawClip(
   const w = Math.max(1, x1 - x0);
   const selected = s.selection.has(clip.id);
   const assets = s.assets.get(clip.mediaId);
+  const offline = !!assets?.offline;
 
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(x0, y, w, h, 3);
-  ctx.fillStyle = KIND_COLOR[clip.kind];
+  ctx.fillStyle = offline ? C.offline : KIND_COLOR[clip.kind];
   ctx.fill();
   ctx.clip();
+
+  if (offline) {
+    // Hatching makes offline clips obvious at any zoom.
+    ctx.strokeStyle = 'rgb(255 255 255 / 10%)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    for (let hx = Math.floor(Math.max(x0, -h) / 16) * 16; hx < Math.min(x1, width) + h; hx += 16) {
+      ctx.moveTo(hx, y + h);
+      ctx.lineTo(hx + h, y);
+    }
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    if (w > 90) {
+      ctx.fillStyle = '#ffb3b3';
+      ctx.font = '11px system-ui, "Segoe UI", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        'Media offline',
+        Math.max(x0, 0) + 4,
+        y + h / 2 + 6,
+        Math.max(0, x1 - Math.max(x0, 0) - 8),
+      );
+    }
+  }
 
   // Thumbnail at the clip's head for video and stills.
   const thumb = assets?.thumb;

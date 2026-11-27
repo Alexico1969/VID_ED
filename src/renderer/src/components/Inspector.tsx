@@ -29,6 +29,17 @@ export function Inspector() {
                 <span className="error-text">{item.error}</span>
               </Prop>
             )}
+            {item.status === 'missing' && (
+              <>
+                <Prop label="Status">
+                  <span className="error-text">Missing: not found at this path</span>
+                </Prop>
+                <Prop label="Type">{item.saved?.kind}</Prop>
+                {item.saved?.durationUs != null && (
+                  <Prop label="Duration">{formatDuration(item.saved.durationUs, true)}</Prop>
+                )}
+              </>
+            )}
             {item.info && item.info.kind !== 'image' && (
               <Prop label="Preview">{previewText(item)}</Prop>
             )}

@@ -23,6 +23,23 @@ const api: VideoEdApi = {
     return () => ipcRenderer.removeListener(IpcChannels.exportProgress, handler);
   },
   revealExport: (path) => ipcRenderer.invoke(IpcChannels.revealExport, path),
+  pickMediaFile: (title) => ipcRenderer.invoke(IpcChannels.pickMediaFile, title),
+  findSiblings: (path, names) => ipcRenderer.invoke(IpcChannels.findSiblings, path, names),
+  openProjectDialog: () => ipcRenderer.invoke(IpcChannels.openProjectDialog),
+  saveProjectDialog: (name) => ipcRenderer.invoke(IpcChannels.saveProjectDialog, name),
+  readProject: (path) => ipcRenderer.invoke(IpcChannels.readProject, path),
+  writeProject: (path, project) => ipcRenderer.invoke(IpcChannels.writeProject, path, project),
+  autosave: (project, path) => ipcRenderer.invoke(IpcChannels.autosave, project, path),
+  checkRecovery: () => ipcRenderer.invoke(IpcChannels.checkRecovery),
+  discardRecovery: () => ipcRenderer.invoke(IpcChannels.discardRecovery),
+  setProjectState: (state) => ipcRenderer.send(IpcChannels.setProjectState, state),
+  confirmDiscard: (name) => ipcRenderer.invoke(IpcChannels.confirmDiscard, name),
+  closeWindowNow: () => ipcRenderer.send(IpcChannels.closeWindowNow),
+  onSaveAndClose: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on(IpcChannels.saveAndClose, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.saveAndClose, handler);
+  },
   getPathForFile: (file) => webUtils.getPathForFile(file),
 };
 

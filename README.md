@@ -72,6 +72,29 @@ locked to a shared clock that follows the playing audio. Files the preview can't
 the thumbnails. If an original unexpectedly fails to decode, a proxy is made for it too. Export
 (phase 5) always uses the originals.
 
+## Projects
+
+| Key              | Action          |
+| ---------------- | --------------- |
+| Ctrl + N         | New project     |
+| Ctrl + O         | Open project    |
+| Ctrl + S         | Save            |
+| Ctrl + Shift + S | Save as         |
+| Ctrl + M         | Export timeline |
+
+Projects are `.vedproj` files: versioned, human-readable JSON holding the timeline, the media
+bin (with in/out marks) and the playhead. Each media file is stored by absolute path and by
+path relative to the project, so moving a whole project folder keeps working. Dropping a
+`.vedproj` on the media bin opens it.
+
+If media can't be found when opening, it shows as **Missing** in the bin and its clips are drawn
+as "Media offline". **Relink…** asks for the file and then relinks any other missing files with
+the same names in that folder. A file whose length changed since saving is flagged.
+
+Unsaved changes show as • in the title. They're autosaved a few seconds after each edit to a
+separate slot (never over your project). Saving, or choosing **Don't save** on close, clears it;
+if VideoEd exits any other way, the next launch offers to recover them.
+
 ## Export
 
 **Export…** in the top bar (or Ctrl+M) renders the timeline from the original files:

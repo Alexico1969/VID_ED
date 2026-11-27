@@ -1,5 +1,6 @@
 import type { ExportRequest, PresetId } from './export';
 import type { MediaInfo, Waveform } from './media';
+import type { ProjectFile, RecoveryInfo } from './project';
 
 /** IPC channel names shared by main, preload and renderer. */
 export const IpcChannels = {
@@ -17,7 +18,29 @@ export const IpcChannels = {
   /** main → renderer event: { progress } while exporting. */
   exportProgress: 'export:progress',
   revealExport: 'export:reveal',
+  pickMediaFile: 'media:pick-file',
+  findSiblings: 'media:find-siblings',
+  openProjectDialog: 'project:open-dialog',
+  saveProjectDialog: 'project:save-dialog',
+  readProject: 'project:read',
+  writeProject: 'project:write',
+  autosave: 'project:autosave',
+  checkRecovery: 'project:check-recovery',
+  discardRecovery: 'project:discard-recovery',
+  setProjectState: 'project:set-state',
+  confirmDiscard: 'project:confirm-discard',
+  closeWindowNow: 'project:close-now',
+  /** main → renderer event: the user chose "Save" when closing; save, then close. */
+  saveAndClose: 'project:save-and-close',
 } as const;
+
+/** Saved media entries and where each was found now (path null = missing). */
+export interface LoadedProject {
+  project: ProjectFile;
+  resolved: Array<{ id: string; path: string | null }>;
+}
+
+export type DiscardChoice = 'save' | 'discard' | 'cancel';
 
 export interface ProxyProgress {
   id: string;
@@ -66,6 +89,28 @@ export interface VideoEdApi {
   onExportProgress(listener: (progress: number) => void): () => void;
   /** Shows a finished export in Explorer/Finder. */
   revealExport(path: string): Promise<void>;
+  /** Picks one media file (for relinking); null if cancelled. */
+  pickMediaFile(title: string): Promise<string | null>;
+  /** Files in the same folder as `path` named like `names` (name → path). */
+  findSiblings(path: string, names: string[]): Promise<Record<string, string>>;
+
+  openProjectDialog(): Promise<string | null>;
+  saveProjectDialog(suggestedName: string): Promise<string | null>;
+  readProject(path: string): Promise<LoadedProject>;
+  /** Saves atomically and clears the autosave. */
+  writeProject(path: string, project: ProjectFile): Promise<void>;
+  autosave(project: ProjectFile, projectPath: string | null): Promise<void>;
+  /** An autosave left behind by a session that didn't finish cleanly, with media resolved. */
+  checkRecovery(): Promise<(RecoveryInfo & Pick<LoadedProject, 'resolved'>) | null>;
+  discardRecovery(): Promise<void>;
+  /** Tells main whether there are unsaved changes (for the close prompt). */
+  setProjectState(state: { dirty: boolean; name: string }): void;
+  /** "Save changes to X?" — for New/Open with unsaved changes. */
+  confirmDiscard(name: string): Promise<DiscardChoice>;
+  /** Closes the window without asking again (after a save-and-close). */
+  closeWindowNow(): void;
+  onSaveAndClose(listener: () => void): () => void;
+
   /** Absolute path of a File from a drag-and-drop event ("" if it has none). */
   getPathForFile(file: File): string;
 }

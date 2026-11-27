@@ -85,6 +85,10 @@ function useClipAssets(items: MediaItem[]): ReadonlyMap<string, ClipAssets> {
     void version; // re-run when an image finishes decoding
     const map = new Map<string, ClipAssets>();
     for (const item of items) {
+      if (item.status === 'missing' && item.saved) {
+        map.set(item.saved.id, { offline: true });
+        continue;
+      }
       if (!item.info) continue;
       map.set(item.info.id, {
         thumb: item.thumbnail ? imageFor(item.thumbnail, bump) : undefined,

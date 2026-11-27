@@ -51,6 +51,26 @@ interface TimelineState {
   deleteSelection(): void;
   addTrack(kind: TrackKind): void;
   selectAll(): void;
+
+  /** Replaces everything (new/opened project): no undo history, nothing selected. */
+  load(timeline: Timeline, playheadUs?: Us): void;
+  /**
+   * Points clips at different media ids (after relinking or re-probing), across the undo
+   * history too, so undo can't bring back ids that no longer resolve. Not itself undoable.
+   */
+  remapMedia(map: ReadonlyMap<string, string>): void;
+}
+
+/** Rewrites clip media ids; returns the same object when nothing changes. */
+export function remapTimeline(tl: Timeline, map: ReadonlyMap<string, string>): Timeline {
+  let changed = false;
+  const clips = tl.clips.map((c) => {
+    const to = map.get(c.mediaId);
+    if (!to || to === c.mediaId) return c;
+    changed = true;
+    return { ...c, mediaId: to };
+  });
+  return changed ? { ...tl, clips } : tl;
 }
 
 export function createTimelineStore(newId: IdFactory = randomId) {
@@ -69,6 +89,20 @@ export function createTimelineStore(newId: IdFactory = randomId) {
       selection: [],
       playheadUs: 0,
       snapping: true,
+
+      load(timeline, playheadUs = 0) {
+        set({ timeline, past: [], future: [], selection: [], playheadUs: Math.max(0, playheadUs) });
+      },
+
+      remapMedia(map) {
+        if (map.size === 0) return;
+        const { timeline, past, future } = get();
+        set({
+          timeline: remapTimeline(timeline, map),
+          past: past.map((t) => remapTimeline(t, map)),
+          future: future.map((t) => remapTimeline(t, map)),
+        });
+      },
 
       commit(next) {
         const { timeline, past } = get();

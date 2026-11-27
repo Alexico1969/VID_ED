@@ -12,7 +12,9 @@ const PREVIEW_MAX_EDGE = 1280;
 
 function resolveSource(mediaId: string): ResolvedSource {
   const item = itemForMedia(useMediaStore.getState().items, mediaId);
-  if (!item) return { url: null, message: 'Media offline' };
+  if (!item || item.status === 'missing') {
+    return { url: null, message: 'Media offline: relink it in the media bin' };
+  }
   const url = playbackUrl(item);
   if (url) return { url, message: '' };
   if (item.proxy?.status === 'error') return { url: null, message: 'Proxy failed' };

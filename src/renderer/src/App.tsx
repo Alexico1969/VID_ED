@@ -3,9 +3,11 @@ import type { FfmpegStatus } from '@shared/ipc';
 import { ExportDialog } from './components/ExportDialog';
 import { Inspector } from './components/Inspector';
 import { MediaBin } from './components/MediaBin';
+import { NoticeBar, ProjectBar, RecoveryDialog } from './components/ProjectUi';
 import { Timeline } from './components/Timeline';
 import { Viewer } from './components/Viewer';
 import { useExportStore } from './state/export';
+import { startProjectTracking, useProjectStore } from './state/project';
 import { useTimelineStore } from './state/timeline';
 import { isTypingTarget } from './state/ui';
 
@@ -24,16 +26,29 @@ export function App() {
       .catch((err: unknown) => setStatus({ state: 'error', message: String(err) }));
   }, []);
 
-  // Undo/redo work from any panel.
+  // Unsaved-change tracking, autosave, and the crash-recovery offer.
+  useEffect(() => {
+    const stop = startProjectTracking();
+    void useProjectStore.getState().checkRecovery();
+    return stop;
+  }, []);
+
+  // App-wide shortcuts (work from any panel).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
-      if (useExportStore.getState().open) return; // the export dialog is modal
+      // The export and recovery dialogs are modal.
+      if (useExportStore.getState().open || useProjectStore.getState().recovery) return;
       const k = e.key.toLowerCase();
       const tl = useTimelineStore.getState();
+      const project = useProjectStore.getState();
       if (k === 'z' && !e.shiftKey) tl.undo();
       else if ((k === 'z' && e.shiftKey) || k === 'y') tl.redo();
       else if (k === 'm' && !e.shiftKey) useExportStore.getState().openDialog();
+      else if (k === 's' && e.shiftKey) void project.saveAs();
+      else if (k === 's') void project.save();
+      else if (k === 'o' && !e.shiftKey) void project.open();
+      else if (k === 'n' && !e.shiftKey) void project.newProject();
       else return;
       e.preventDefault();
     };
@@ -44,12 +59,16 @@ export function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <span className="brand">VideoEd</span>
+        <div className="topbar-left">
+          <span className="brand">VideoEd</span>
+          <ProjectBar />
+        </div>
         <div className="topbar-actions">
           <ExportButton ffmpegReady={status.state === 'done' && !!status.result.ffmpeg} />
           <FfmpegBadge status={status} />
         </div>
       </header>
+      <NoticeBar />
 
       <main className="workspace">
         <MediaBin />
@@ -58,6 +77,7 @@ export function App() {
         <Timeline />
       </main>
       <ExportDialog />
+      <RecoveryDialog />
 
       {status.state === 'done' && status.result.errors.length > 0 && (
         <footer className="errors">

@@ -4,6 +4,7 @@ import { App } from './App';
 import { useExportStore } from './state/export';
 import { useMediaStore } from './state/media';
 import { usePlaybackStore } from './state/playback';
+import { useProjectStore } from './state/project';
 import { useTimelineStore } from './state/timeline';
 import { useUiStore } from './state/ui';
 import './styles.css';
@@ -21,6 +22,7 @@ if (import.meta.env.DEV) {
     usePlaybackStore,
     useUiStore,
     useExportStore,
+    useProjectStore,
   };
 }
 

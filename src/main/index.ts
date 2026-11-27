@@ -7,6 +7,8 @@ import { Exporter } from './exporter';
 import { detectFfmpeg } from './ffmpeg';
 import { MediaService, type Tools } from './media';
 import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
+import { Autosave } from './project';
+import { guardClose, registerProjectIpc } from './projectIpc';
 
 // Must run before the app is ready. `stream` lets <video> issue range requests while playing;
 // `corsEnabled` lets the program monitor load media with crossOrigin so its canvas isn't tainted.
@@ -23,7 +25,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-function createWindow(): void {
+function createWindow(autosave: Autosave): void {
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -42,6 +44,7 @@ function createWindow(): void {
   });
 
   win.once('ready-to-show', () => win.show());
+  guardClose(win, autosave);
 
   // Open external links in the user's browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -157,6 +160,8 @@ void app.whenReady().then(() => {
   );
   app.on('before-quit', () => exporter.cancel());
   registerExportIpc(exporter);
+  const autosave = new Autosave(join(app.getPath('userData'), 'autosave'));
+  registerProjectIpc(autosave);
   // Throttle progress to ~10 updates/s per proxy; always send start and finish.
   const lastSent = new Map<string, number>();
   media.onProxyProgress = (id, progress) => {
@@ -178,10 +183,10 @@ void app.whenReady().then(() => {
       (id) => media.proxyPath(id),
     ),
   );
-  createWindow();
+  createWindow(autosave);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(autosave);
   });
 });
 

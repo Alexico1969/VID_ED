@@ -106,6 +106,28 @@ describe('timeline store', () => {
     expect(clip).toMatchObject({ trackId: 'v2', start: 3 * S, kind: 'image' });
   });
 
+  it('loads a timeline without history and remaps media ids across the history', () => {
+    const store = setup();
+    store.getState().appendMedia(info('a', 'video', 4));
+    store.getState().appendMedia(info('b', 'video', 2));
+    store.getState().remapMedia(new Map([['a', 'a2']]));
+    const s = store.getState();
+    expect(s.timeline.clips.map((c) => c.mediaId)).toEqual(['a2', 'b']);
+    s.undo();
+    expect(store.getState().timeline.clips.map((c) => c.mediaId)).toEqual(['a2']); // history too
+    expect(store.getState().past).toHaveLength(1);
+
+    const fresh = { ...store.getState().timeline, clips: [] };
+    store.getState().select(['c1']);
+    store.getState().load(fresh, 2_000_000);
+    expect(store.getState()).toMatchObject({
+      past: [],
+      future: [],
+      selection: [],
+      playheadUs: 2_000_000,
+    });
+  });
+
   it('caps the undo history', () => {
     const store = setup();
     for (let i = 0; i < HISTORY_LIMIT + 20; i++) store.getState().addTrack('audio');

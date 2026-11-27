@@ -1,7 +1,9 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { formatDuration, formatFps } from '../lib/format';
 import { useMediaStore, type MediaItem } from '../state/media';
+import { PROJECT_EXTENSION } from '@shared/project';
 import { usePlaybackStore } from '../state/playback';
+import { useProjectStore } from '../state/project';
 import { useUiStore } from '../state/ui';
 import { WaveformCanvas } from './WaveformCanvas';
 
@@ -47,7 +49,10 @@ export function MediaBin() {
         const paths = Array.from(e.dataTransfer.files)
           .map((f) => window.api.getPathForFile(f))
           .filter(Boolean);
-        void importPaths(paths);
+        // A dropped project opens; everything else is imported.
+        const project = paths.find((p) => p.toLowerCase().endsWith(`.${PROJECT_EXTENSION}`));
+        if (project) void useProjectStore.getState().open(project);
+        else void importPaths(paths);
       }}
     >
       <div className="panel-header">
@@ -65,8 +70,17 @@ export function MediaBin() {
       ) : (
         <ul className="media-list" aria-label="Media">
           {items.map((item) => (
-            <li key={item.path}>
+            <li key={item.path} className="media-row">
               <MediaCard item={item} />
+              {item.status === 'missing' && (
+                <button
+                  className="btn relink"
+                  onClick={() => void useProjectStore.getState().relink(item.path)}
+                  title={`Find ${item.name}; other missing files in the same folder are relinked too`}
+                >
+                  Relink…
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -85,7 +99,7 @@ function MediaCard({ item }: { item: MediaItem }) {
 
   return (
     <button
-      className={`media-card${selected ? ' selected' : ''}${item.status === 'error' ? ' failed' : ''}`}
+      className={`media-card${selected ? ' selected' : ''}${item.status === 'error' || item.status === 'missing' ? ' failed' : ''}`}
       title={`${item.path}\nDrag onto the timeline to add · Delete to remove from the bin`}
       draggable={item.status === 'ready'}
       onDragStart={(e) => {
@@ -100,7 +114,12 @@ function MediaCard({ item }: { item: MediaItem }) {
         useUiStore.getState().setViewerMode('source');
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Delete' || e.key === 'Backspace') remove(item.path);
+        if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+        if (!remove(item.path)) {
+          useProjectStore
+            .getState()
+            .addNotice(`${item.name} is used on the timeline. Delete its clips first.`);
+        }
       }}
     >
       <div className="thumb">
@@ -112,7 +131,11 @@ function MediaCard({ item }: { item: MediaItem }) {
       </div>
       <div className="card-meta">
         <div className="name">{item.name}</div>
-        <div className={`sub${item.status === 'error' ? ' error-text' : ''}`}>{summary(item)}</div>
+        <div
+          className={`sub${item.status === 'error' || item.status === 'missing' ? ' error-text' : ''}`}
+        >
+          {summary(item)}
+        </div>
       </div>
     </button>
   );
@@ -146,6 +169,7 @@ function ProxyBadge({ item }: { item: MediaItem }) {
 function Thumb({ item }: { item: MediaItem }) {
   if (item.status === 'probing') return <span className="thumb-label">…</span>;
   if (item.status === 'error') return <span className="thumb-label error-text">!</span>;
+  if (item.status === 'missing') return <span className="thumb-label error-text">?</span>;
   if (item.thumbnail) return <img src={item.thumbnail} alt="" draggable={false} />;
   if (item.info?.kind === 'audio' && item.waveform) {
     return <WaveformCanvas waveform={item.waveform} className="thumb-wave" />;
@@ -157,6 +181,7 @@ function Thumb({ item }: { item: MediaItem }) {
 
 function summary(item: MediaItem): string {
   if (item.status === 'probing') return 'Reading…';
+  if (item.status === 'missing') return 'Missing: file not found';
   if (item.status === 'error' || !item.info) return item.error ?? 'Failed';
   const { kind, video, audio } = item.info;
   if (kind === 'audio' && audio) {

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VideoEdApi } from '@shared/ipc';
 import type { MediaInfo } from '@shared/media';
-import { playbackUrl, useMediaStore } from './media';
+import { emptyTimeline } from '@shared/timeline';
+import { itemForMedia, playbackUrl, useMediaStore } from './media';
+import { useTimelineStore } from './timeline';
 
 function info(path: string, kind: MediaInfo['kind']): MediaInfo {
   return {
@@ -61,6 +63,7 @@ function installApi(overrides: Partial<VideoEdApi> = {}) {
 describe('media store', () => {
   beforeEach(() => {
     useMediaStore.setState({ items: [], selectedPath: null });
+    useTimelineStore.getState().load(emptyTimeline());
   });
 
   it('imports files, selects the first, and loads previews', async () => {
@@ -151,6 +154,56 @@ describe('media store', () => {
     expect(useMediaStore.getState().items[0]!.proxy?.status).toBe('ready');
     await useMediaStore.getState().requestProxy('/a.mp4'); // already ready: no new encode
     expect(api.ensureProxy).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses to remove media that timeline clips use', async () => {
+    installApi();
+    await useMediaStore.getState().importPaths(['/a.mp4']);
+    const [item] = useMediaStore.getState().items;
+    useTimelineStore.getState().appendMedia(item!.info!);
+    expect(useMediaStore.getState().remove('/a.mp4')).toBe(false);
+    expect(useMediaStore.getState().items).toHaveLength(1);
+    useTimelineStore.getState().load(emptyTimeline());
+    expect(useMediaStore.getState().remove('/a.mp4')).toBe(true);
+  });
+
+  it('relinks a missing item to a new file, keeping its marks', async () => {
+    installApi();
+    useMediaStore.getState().addMissing({
+      id: 'old',
+      path: '/gone/a.mp4',
+      name: 'a.mp4',
+      kind: 'video',
+      durationUs: 1_000_000,
+      sizeBytes: 1,
+      markIn: 100,
+    });
+    expect(useMediaStore.getState().items[0]).toMatchObject({ status: 'missing', markIn: 100 });
+    expect(itemForMedia(useMediaStore.getState().items, 'old')?.path).toBe('/gone/a.mp4');
+
+    const info = await useMediaStore.getState().relinkItem('/gone/a.mp4', '/found/a.mp4');
+    expect(info.id).toBe('id:/found/a.mp4');
+    expect(useMediaStore.getState().items).toEqual([
+      expect.objectContaining({ path: '/found/a.mp4', status: 'ready', markIn: 100 }),
+    ]);
+  });
+
+  it('puts the missing placeholder back when the chosen file is unreadable', async () => {
+    installApi();
+    useMediaStore.getState().addMissing({
+      id: 'old',
+      path: '/gone/a.mp4',
+      name: 'a.mp4',
+      kind: 'video',
+      durationUs: 1,
+      sizeBytes: 1,
+    });
+    await expect(useMediaStore.getState().relinkItem('/gone/a.mp4', '/notes.txt')).rejects.toThrow(
+      'Unsupported',
+    );
+    expect(useMediaStore.getState().items).toEqual([
+      expect.objectContaining({ path: '/gone/a.mp4', status: 'missing' }),
+    ]);
   });
 
   it('removes items and clears the selection', async () => {
