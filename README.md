@@ -40,6 +40,7 @@ viewer shortcuts; the timeline has its own.
 
 | Key / gesture                             | Action                                                   |
 | ----------------------------------------- | -------------------------------------------------------- |
+| Space / L / K                             | Play-pause / play / pause the timeline                   |
 | Drag from media bin                       | Place a clip (overwrites what's underneath)              |
 | Click / Shift+click                       | Select / add to selection                                |
 | Drag clip                                 | Move in time or to another track of the same kind        |
@@ -58,6 +59,19 @@ viewer shortcuts; the timeline has its own.
 | Double-click clip                         | Open its source in the viewer                            |
 | Ctrl + Z / Ctrl + Shift + Z (or Ctrl + Y) | Undo / redo (any panel)                                  |
 
+## Preview and proxies
+
+The viewer has two tabs: **Source** (the clip selected in the media bin) and **Timeline** (the
+edit, composited with higher video tracks on top). Clicking the timeline or pressing Space there
+switches to the Timeline tab; clicking a media item switches back to Source.
+
+Timeline playback uses Chromium's own decoders, one media element per clip near the playhead,
+locked to a shared clock that follows the playing audio. Files the preview can't decode directly
+(ProRes, HEVC, 10-bit or 4:2:2 H.264, AVI/MXF/MPEG-TS, GIF, PCM outside WAV, anything above
+1080p) get a 540p H.264/AAC **proxy**, made automatically in the background and cached next to
+the thumbnails. If an original unexpectedly fails to decode, a proxy is made for it too. Export
+(phase 5) always uses the originals.
+
 ## Layout
 
 ```
@@ -70,5 +84,5 @@ src/
 
 The renderer is sandboxed with context isolation; it only reaches Node through the typed
 `window.api` defined in `src/shared/ipc.ts`. Media bytes are streamed to `<video>`/`<audio>`
-through the `media://clip/<id>` protocol, which supports HTTP range requests and only serves
-files that have been probed.
+through the `media://clip/<id>` protocol (and proxies through `media://proxy/<id>`), which
+supports HTTP range requests and only serves files that have been probed.

@@ -39,6 +39,8 @@ export interface MediaInfo {
   bitRate: number | null;
   video: VideoStreamInfo | null;
   audio: AudioStreamInfo | null;
+  /** Why the preview must use a transcoded proxy instead of the original, or null. */
+  proxyReason: string | null;
 }
 
 export interface Waveform {

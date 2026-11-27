@@ -3,18 +3,25 @@ import { create } from 'zustand';
 /** Which panel owns the keyboard (arrows, Delete, Home/End mean different things in each). */
 export type Panel = 'media' | 'source' | 'timeline';
 
+/** What the viewer shows: the selected source clip, or the timeline (program) output. */
+export type ViewerMode = 'source' | 'timeline';
+
 interface UiState {
   activePanel: Panel;
+  viewerMode: ViewerMode;
   /** Path of the media item being dragged from the bin, if any (dragover can't read the payload). */
   draggingMedia: string | null;
   setActivePanel(panel: Panel): void;
+  setViewerMode(mode: ViewerMode): void;
   setDraggingMedia(path: string | null): void;
 }
 
 export const useUiStore = create<UiState>()((set) => ({
   activePanel: 'media',
+  viewerMode: 'source',
   draggingMedia: null,
   setActivePanel: (activePanel) => set({ activePanel }),
+  setViewerMode: (viewerMode) => set({ viewerMode }),
   setDraggingMedia: (draggingMedia) => set({ draggingMedia }),
 }));
 

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import { IpcChannels, type VideoEdApi } from '@shared/ipc';
+import { IpcChannels, type ProxyProgress, type VideoEdApi } from '@shared/ipc';
 
 const api: VideoEdApi = {
   detectFfmpeg: () => ipcRenderer.invoke(IpcChannels.detectFfmpeg),
@@ -7,6 +7,12 @@ const api: VideoEdApi = {
   probeMedia: (path) => ipcRenderer.invoke(IpcChannels.probeMedia, path),
   mediaThumbnail: (id) => ipcRenderer.invoke(IpcChannels.mediaThumbnail, id),
   mediaWaveform: (id) => ipcRenderer.invoke(IpcChannels.mediaWaveform, id),
+  ensureProxy: (id) => ipcRenderer.invoke(IpcChannels.ensureProxy, id),
+  onProxyProgress: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, p: ProxyProgress) => listener(p);
+    ipcRenderer.on(IpcChannels.proxyProgress, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.proxyProgress, handler);
+  },
   getPathForFile: (file) => webUtils.getPathForFile(file),
 };
 

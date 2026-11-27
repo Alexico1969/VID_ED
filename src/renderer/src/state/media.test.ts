@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VideoEdApi } from '@shared/ipc';
 import type { MediaInfo } from '@shared/media';
-import { useMediaStore } from './media';
+import { playbackUrl, useMediaStore } from './media';
 
 function info(path: string, kind: MediaInfo['kind']): MediaInfo {
   return {
@@ -30,10 +30,13 @@ function info(path: string, kind: MediaInfo['kind']): MediaInfo {
       kind === 'image'
         ? null
         : { codec: 'aac', sampleRate: 48000, channels: 2, channelLayout: null },
+    // .mov fixtures stand in for media that needs a proxy.
+    proxyReason: path.endsWith('.mov') ? 'ProRes video can’t be previewed directly' : null,
   };
 }
 
 function installApi(overrides: Partial<VideoEdApi> = {}) {
+  const progressListeners = new Set<(p: { id: string; progress: number }) => void>();
   const api = {
     probeMedia: vi.fn(async (path: string) => {
       if (path.endsWith('.txt'))
@@ -42,6 +45,13 @@ function installApi(overrides: Partial<VideoEdApi> = {}) {
     }),
     mediaThumbnail: vi.fn(async (id: string) => `data:${id}`),
     mediaWaveform: vi.fn(async () => ({ peaksPerSecond: 100, peaks: [1, 2, 3] })),
+    ensureProxy: vi.fn(async (id: string) => {
+      for (const l of progressListeners) l({ id, progress: 0.5 });
+    }),
+    onProxyProgress: vi.fn((l: (p: { id: string; progress: number }) => void) => {
+      progressListeners.add(l);
+      return () => progressListeners.delete(l);
+    }),
     ...overrides,
   };
   (globalThis as unknown as { window: { api: Partial<VideoEdApi> } }).window = { api };
@@ -103,6 +113,44 @@ describe('media store', () => {
     expect(useMediaStore.getState().items[0]).toMatchObject({ markIn: undefined, markOut: 200 });
     setMarks('/a.mp4', { markIn: undefined, markOut: undefined });
     expect(useMediaStore.getState().items[0]!.markOut).toBeUndefined();
+  });
+
+  it('makes proxies automatically for media that needs one', async () => {
+    const api = installApi();
+    await useMediaStore.getState().importPaths(['/clip.mov', '/ok.mp4']);
+    await vi.waitFor(() => expect(useMediaStore.getState().items[0]!.proxy?.status).toBe('ready'));
+    expect(api.ensureProxy).toHaveBeenCalledTimes(1);
+    expect(api.ensureProxy).toHaveBeenCalledWith('id:/clip.mov');
+    const [mov, mp4] = useMediaStore.getState().items;
+    expect(playbackUrl(mov)).toBe('media://proxy/id%3A%2Fclip.mov');
+    expect(playbackUrl(mp4)).toBe('media://clip/id%3A%2Fok.mp4');
+    expect(mp4!.proxy).toBeUndefined();
+  });
+
+  it('has no playable URL while a needed proxy is pending or failed', async () => {
+    installApi({ ensureProxy: vi.fn(() => Promise.reject(new Error('encoder exploded'))) });
+    await useMediaStore.getState().importPaths(['/clip.mov']);
+    await vi.waitFor(() => expect(useMediaStore.getState().items[0]!.proxy?.status).toBe('error'));
+    const [item] = useMediaStore.getState().items;
+    expect(item!.proxy?.error).toBe('encoder exploded');
+    expect(playbackUrl(item)).toBeNull();
+  });
+
+  it('requests a proxy on demand (decode failure) and retries after an error', async () => {
+    let fail = true;
+    const api = installApi({
+      ensureProxy: vi.fn(async () => {
+        if (fail) throw new Error('no');
+      }),
+    });
+    await useMediaStore.getState().importPaths(['/a.mp4']);
+    await useMediaStore.getState().requestProxy('/a.mp4');
+    expect(useMediaStore.getState().items[0]!.proxy?.status).toBe('error');
+    fail = false;
+    await useMediaStore.getState().requestProxy('/a.mp4');
+    expect(useMediaStore.getState().items[0]!.proxy?.status).toBe('ready');
+    await useMediaStore.getState().requestProxy('/a.mp4'); // already ready: no new encode
+    expect(api.ensureProxy).toHaveBeenCalledTimes(2);
   });
 
   it('removes items and clears the selection', async () => {

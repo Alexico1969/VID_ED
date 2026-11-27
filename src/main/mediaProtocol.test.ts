@@ -77,6 +77,20 @@ describe('createMediaHandler', () => {
     expect(res.headers.get('content-range')).toBe('bytes */256');
   });
 
+  it('serves finished proxies on the proxy host', async () => {
+    const withProxy = createMediaHandler(
+      (id) => infos.get(id),
+      async (id) => (id === 'abc' ? file : undefined),
+    );
+    const ok = await withProxy(new Request(mediaUrl('abc', { proxy: true })));
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('access-control-allow-origin')).toBe('*');
+    const none = await withProxy(new Request(mediaUrl('gone', { proxy: true })));
+    expect(none.status).toBe(404);
+    // Without a proxy resolver the proxy host serves nothing.
+    expect((await get(mediaUrl('abc', { proxy: true }))).status).toBe(404);
+  });
+
   it('only serves probed ids on the clip host', async () => {
     expect((await get(mediaUrl('unknown'))).status).toBe(404);
     expect((await get('media://other/abc')).status).toBe(404);

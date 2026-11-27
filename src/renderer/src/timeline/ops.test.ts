@@ -116,6 +116,23 @@ describe('makeClip / addMedia / appendMedia', () => {
     expect(clip).toMatchObject({ start: 0, in: 0, duration: 10 * S, sourceDuration: 10 * S });
   });
 
+  it('adopts the first video frame size, but not from audio or stills', () => {
+    const sized = { ...video, size: { width: 1080, height: 1920 } };
+    expect(makeClip(emptyTimeline(), sized, 'v1', 0, {}, ids()).timeline).toMatchObject({
+      width: 1080,
+      height: 1920,
+    });
+    const fromStill = makeClip(
+      emptyTimeline(),
+      { ...still, size: { width: 800, height: 600 } },
+      'v1',
+      0,
+      {},
+      ids(),
+    );
+    expect(fromStill.timeline).toMatchObject({ width: 1920, height: 1080 });
+  });
+
   it('keeps the timeline rate once it has clips', () => {
     const t = tl(['a', 'v1', 0, 1]);
     const ntscVideo = { ...video, fps: { num: 30000, den: 1001 } };

@@ -23,6 +23,7 @@ export function mediaSource(info: MediaInfo): MediaSource {
     kind: info.kind,
     durationUs: info.kind === 'image' ? null : info.durationUs,
     fps: info.video?.fps ?? null,
+    size: info.video ? { width: info.video.displayWidth, height: info.video.displayHeight } : null,
   };
 }
 

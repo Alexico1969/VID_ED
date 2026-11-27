@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { formatDuration, formatFps } from '../lib/format';
 import { useMediaStore, type MediaItem } from '../state/media';
+import { usePlaybackStore } from '../state/playback';
 import { useUiStore } from '../state/ui';
 import { WaveformCanvas } from './WaveformCanvas';
 
@@ -93,7 +94,11 @@ function MediaCard({ item }: { item: MediaItem }) {
         useUiStore.getState().setDraggingMedia(item.path);
       }}
       onDragEnd={() => useUiStore.getState().setDraggingMedia(null)}
-      onClick={() => select(item.path)}
+      onClick={() => {
+        select(item.path);
+        usePlaybackStore.getState().pause();
+        useUiStore.getState().setViewerMode('source');
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Delete' || e.key === 'Backspace') remove(item.path);
       }}
@@ -103,12 +108,38 @@ function MediaCard({ item }: { item: MediaItem }) {
         {info?.durationUs != null && (
           <span className="duration">{formatDuration(info.durationUs)}</span>
         )}
+        <ProxyBadge item={item} />
       </div>
       <div className="card-meta">
         <div className="name">{item.name}</div>
         <div className={`sub${item.status === 'error' ? ' error-text' : ''}`}>{summary(item)}</div>
       </div>
     </button>
+  );
+}
+
+function ProxyBadge({ item }: { item: MediaItem }) {
+  const proxy = item.proxy;
+  if (!proxy) return null;
+  const title = item.info?.proxyReason ?? 'The original could not be decoded';
+  if (proxy.status === 'generating') {
+    return (
+      <span className="proxy-badge" title={`Making a preview proxy: ${title}`}>
+        Proxy {Math.round(proxy.progress * 100)}%
+      </span>
+    );
+  }
+  if (proxy.status === 'error') {
+    return (
+      <span className="proxy-badge failed" title={proxy.error}>
+        Proxy failed
+      </span>
+    );
+  }
+  return (
+    <span className="proxy-badge ready" title={`Previewing a proxy: ${title}`}>
+      Proxy
+    </span>
   );
 }
 

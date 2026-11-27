@@ -103,6 +103,8 @@ export interface MediaSource {
   durationUs: Us | null;
   /** Source frame rate, adopted by an empty timeline. */
   fps: Rational | null;
+  /** Display size of video sources, adopted by an empty timeline. */
+  size?: { width: number; height: number } | null;
 }
 
 export interface SourceRange {
@@ -112,7 +114,8 @@ export interface SourceRange {
 
 /**
  * Builds a clip for `media` covering `range` (default: the whole source) at `start`.
- * An empty timeline first adopts the media's frame rate so the grid matches the footage.
+ * An empty timeline first adopts a video's frame rate and frame size so the grid and
+ * canvas match the footage.
  */
 export function makeClip(
   tl: Timeline,
@@ -122,7 +125,14 @@ export function makeClip(
   range: SourceRange = {},
   newId: IdFactory = randomId,
 ): { timeline: Timeline; clip: Clip } {
-  const timeline = tl.clips.length === 0 && media.fps ? { ...tl, fps: media.fps } : tl;
+  const adopt = tl.clips.length === 0 && media.kind === 'video';
+  const timeline: Timeline = adopt
+    ? {
+        ...tl,
+        ...(media.fps ? { fps: media.fps } : {}),
+        ...(media.size ? { width: media.size.width, height: media.size.height } : {}),
+      }
+    : tl;
   const { fps } = timeline;
   const frame = quantize(frameDuration(fps), fps) || 1;
 

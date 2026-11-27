@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { Readable } from 'node:stream';
 import type { MediaInfo } from '@shared/media';
-import { MEDIA_HOST, MEDIA_SCHEME } from '@shared/mediaUrl';
+import { MEDIA_HOST, MEDIA_SCHEME, PROXY_HOST } from '@shared/mediaUrl';
 
 export { MEDIA_SCHEME };
 
@@ -68,27 +68,34 @@ export function contentTypeFor(path: string): string {
 }
 
 /**
- * Handler for `media://clip/<id>`. Only serves files that were probed (looked up by id),
- * so the renderer can't use it to read arbitrary paths.
+ * Handler for `media://clip/<id>` (the original file) and `media://proxy/<id>` (its preview
+ * proxy). Only ids that were probed resolve, so the renderer can't read arbitrary paths.
  */
-export function createMediaHandler(lookup: (id: string) => MediaInfo | undefined) {
+export function createMediaHandler(
+  lookup: (id: string) => MediaInfo | undefined,
+  proxyPath: (id: string) => Promise<string | undefined> = async () => undefined,
+) {
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const id = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
-    const info = url.host === MEDIA_HOST ? lookup(id) : undefined;
-    if (!info) return new Response('Not found', { status: 404 });
+    let path: string | undefined;
+    if (url.host === MEDIA_HOST) path = lookup(id)?.path;
+    else if (url.host === PROXY_HOST) path = await proxyPath(id);
+    if (!path) return new Response('Not found', { status: 404 });
 
     let size: number;
     try {
-      size = (await stat(info.path)).size;
+      size = (await stat(path)).size;
     } catch {
       return new Response('File is no longer available', { status: 404 });
     }
 
     const headers = new Headers({
-      'Content-Type': contentTypeFor(info.path),
+      'Content-Type': contentTypeFor(path),
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-store',
+      // Lets the program monitor draw frames to a canvas without tainting it.
+      'Access-Control-Allow-Origin': '*',
     });
     const range = parseRange(request.headers.get('range'), size);
     if (range === 'invalid') {
@@ -103,7 +110,7 @@ export function createMediaHandler(lookup: (id: string) => MediaInfo | undefined
     const { start, end } = range ?? { start: 0, end: size - 1 };
     headers.set('Content-Length', String(end - start + 1));
     if (range) headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
-    const body = Readable.toWeb(createReadStream(info.path, { start, end })) as ReadableStream;
+    const body = Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream;
     return new Response(request.method === 'HEAD' ? null : body, {
       status: range ? 206 : 200,
       headers,

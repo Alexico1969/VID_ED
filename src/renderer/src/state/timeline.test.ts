@@ -28,6 +28,7 @@ function info(id: string, kind: MediaInfo['kind'], seconds: number | null): Medi
             pixFmt: null,
           },
     audio: null,
+    proxyReason: null,
   };
 }
 

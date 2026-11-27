@@ -1,16 +1,23 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
-import { IpcChannels } from '@shared/ipc';
+import { IpcChannels, type ProxyProgress } from '@shared/ipc';
 import { MEDIA_EXTENSIONS } from '@shared/media';
 import { detectFfmpeg } from './ffmpeg';
 import { MediaService, type Tools } from './media';
 import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
 
-// Must run before the app is ready. `stream` lets <video> issue range requests while playing.
+// Must run before the app is ready. `stream` lets <video> issue range requests while playing;
+// `corsEnabled` lets the program monitor load media with crossOrigin so its canvas isn't tainted.
 protocol.registerSchemesAsPrivileged([
   {
     scheme: MEDIA_SCHEME,
-    privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true },
+    privileges: {
+      standard: true,
+      secure: true,
+      stream: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
   },
 ]);
 
@@ -89,14 +96,31 @@ function registerIpc(media: MediaService): void {
   ipcMain.handle(IpcChannels.probeMedia, (_e, path: string) => media.probe(path));
   ipcMain.handle(IpcChannels.mediaThumbnail, (_e, id: string) => media.thumbnail(id));
   ipcMain.handle(IpcChannels.mediaWaveform, (_e, id: string) => media.waveform(id));
+  ipcMain.handle(IpcChannels.ensureProxy, (_e, id: string) => media.ensureProxy(id));
 }
 
 void app.whenReady().then(() => {
   const media = new MediaService(join(app.getPath('userData'), 'media-cache'), toolsResolver());
+  // Throttle progress to ~10 updates/s per proxy; always send start and finish.
+  const lastSent = new Map<string, number>();
+  media.onProxyProgress = (id, progress) => {
+    const now = Date.now();
+    if (progress > 0 && progress < 1 && now - (lastSent.get(id) ?? 0) < 100) return;
+    lastSent.set(id, now);
+    const payload: ProxyProgress = { id, progress };
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IpcChannels.proxyProgress, payload);
+    }
+  };
+  app.on('before-quit', () => media.abortAll());
+
   registerIpc(media);
   protocol.handle(
     MEDIA_SCHEME,
-    createMediaHandler((id) => media.get(id)),
+    createMediaHandler(
+      (id) => media.get(id),
+      (id) => media.proxyPath(id),
+    ),
   );
   createWindow();
 

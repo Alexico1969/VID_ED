@@ -7,7 +7,16 @@ export const IpcChannels = {
   probeMedia: 'media:probe',
   mediaThumbnail: 'media:thumbnail',
   mediaWaveform: 'media:waveform',
+  ensureProxy: 'media:ensure-proxy',
+  /** main → renderer event: { id, progress } while a proxy encodes. */
+  proxyProgress: 'media:proxy-progress',
 } as const;
+
+export interface ProxyProgress {
+  id: string;
+  /** 0–1; 1 means finished. */
+  progress: number;
+}
 
 export interface ToolInfo {
   /** Absolute path or command name that was executed. */
@@ -34,6 +43,10 @@ export interface VideoEdApi {
   mediaThumbnail(id: string): Promise<string | null>;
   /** Audio peaks for drawing a waveform, or null when the media has no audio. */
   mediaWaveform(id: string): Promise<Waveform | null>;
+  /** Makes the preview proxy (or reuses a cached one); resolves when it's ready. */
+  ensureProxy(id: string): Promise<void>;
+  /** Subscribes to proxy encode progress; returns an unsubscribe function. */
+  onProxyProgress(listener: (p: ProxyProgress) => void): () => void;
   /** Absolute path of a File from a drag-and-drop event ("" if it has none). */
   getPathForFile(file: File): string;
 }

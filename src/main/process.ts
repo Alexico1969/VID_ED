@@ -3,12 +3,18 @@ import { basename } from 'node:path';
 
 export interface RunOptions {
   onStdout?: (chunk: Buffer) => void;
+  /** Kills the process when aborted (the promise rejects with an AbortError). */
+  signal?: AbortSignal;
 }
 
 /** Runs a command without a shell. Rejects with the tail of stderr on a non-zero exit. */
 export function runProcess(cmd: string, args: string[], opts: RunOptions = {}): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd, args, {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      signal: opts.signal,
+    });
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => opts.onStdout?.(chunk));
     child.stderr.on('data', (chunk: Buffer) => {
@@ -17,6 +23,7 @@ export function runProcess(cmd: string, args: string[], opts: RunOptions = {}): 
     child.on('error', reject);
     child.on('close', (code) => {
       if (code === 0) return resolve();
+      if (opts.signal?.aborted) return reject(new Error(`${basename(cmd)} was cancelled`));
       const tail = stderr.trim().split(/\r?\n/).slice(-3).join(' ');
       reject(new Error(`${basename(cmd)} failed (exit ${code})${tail ? `: ${tail}` : ''}`));
     });

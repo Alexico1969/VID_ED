@@ -1,4 +1,5 @@
 import type { AudioStreamInfo, MediaInfo, Rational, VideoStreamInfo } from '@shared/media';
+import { proxyReason } from '@shared/proxy';
 import { runCapture } from './process';
 
 /** The subset of `ffprobe -print_format json -show_format -show_streams` output we read. */
@@ -91,14 +92,16 @@ export function parseProbe(raw: FfprobeOutput, base: BaseInfo): MediaInfo {
   if (!video && !audio) throw new Error('No video or audio streams found');
 
   const seconds = still ? null : toNumber(raw.format?.duration);
+  const kind = still ? 'image' : video ? 'video' : 'audio';
   return {
     ...base,
-    kind: still ? 'image' : video ? 'video' : 'audio',
+    kind,
     container,
     durationUs: seconds !== null && seconds > 0 ? Math.round(seconds * 1_000_000) : null,
     bitRate: toNumber(raw.format?.bit_rate),
     video,
     audio,
+    proxyReason: proxyReason({ kind, container, video, audio }),
   };
 }
 

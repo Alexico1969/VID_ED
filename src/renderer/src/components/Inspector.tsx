@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { MediaInfo } from '@shared/media';
 import { formatBitRate, formatBytes, formatDuration, formatFps } from '../lib/format';
-import { useMediaStore } from '../state/media';
+import { useMediaStore, type MediaItem } from '../state/media';
 import { WaveformCanvas } from './WaveformCanvas';
 
 export function Inspector() {
@@ -29,12 +29,28 @@ export function Inspector() {
                 <span className="error-text">{item.error}</span>
               </Prop>
             )}
+            {item.info && item.info.kind !== 'image' && (
+              <Prop label="Preview">{previewText(item)}</Prop>
+            )}
             {item.info && <MediaProps info={item.info} />}
           </dl>
         </div>
       )}
     </section>
   );
+}
+
+function previewText(item: MediaItem): ReactNode {
+  const reason = item.info?.proxyReason;
+  const proxy = item.proxy;
+  if (!proxy) return 'Original file';
+  const why = reason ?? 'the original could not be decoded';
+  if (proxy.status === 'generating') {
+    return `Making 540p proxy (${Math.round(proxy.progress * 100)}%): ${why}`;
+  }
+  if (proxy.status === 'error')
+    return <span className="error-text">Proxy failed: {proxy.error}</span>;
+  return `540p proxy: ${why}`;
 }
 
 function MediaProps({ info }: { info: MediaInfo }) {

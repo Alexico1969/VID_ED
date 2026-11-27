@@ -13,6 +13,7 @@ import type { Clip, Timeline as TimelineModel, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
 import { formatTimecode, frameAt } from '../lib/timecode';
 import { useMediaStore, type MediaItem } from '../state/media';
+import { usePlaybackStore } from '../state/playback';
 import { mediaSource, useTimelineStore } from '../state/timeline';
 import { useUiStore } from '../state/ui';
 import { drawTimeline, type ClipAssets } from '../timeline/draw';
@@ -160,6 +161,25 @@ export function Timeline() {
     });
   });
 
+  // During playback, page the view forward when the playhead nears the right edge.
+  const widthRef = useRef(0);
+  useEffect(() => {
+    widthRef.current = width;
+  }, [width]);
+  useEffect(
+    () =>
+      useTimelineStore.subscribe((s, prev) => {
+        if (s.playheadUs === prev.playheadUs || !usePlaybackStore.getState().playing) return;
+        setView((v) => {
+          const x = ((s.playheadUs - v.scrollUs) / 1e6) * v.pxPerSec;
+          const w = widthRef.current;
+          if (w === 0 || (x >= 0 && x <= w - 24)) return v;
+          return { ...v, scrollUs: Math.max(0, s.playheadUs - pxToUs(w * 0.1, v)) };
+        });
+      }),
+    [],
+  );
+
   // Wheel: scroll horizontally; Ctrl+wheel zooms around the pointer. Needs a non-passive listener.
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -200,6 +220,7 @@ export function Timeline() {
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     canvasRef.current?.focus();
     setActivePanel('timeline');
+    useUiStore.getState().setViewerMode('timeline');
     const { x, y } = local(e);
 
     if (e.button === 1) {
@@ -312,7 +333,10 @@ export function Timeline() {
     if (hit.type !== 'clip') return;
     // Open the clip's source in the viewer.
     const item = useMediaStore.getState().items.find((i) => i.info?.id === hit.clip.mediaId);
-    if (item) useMediaStore.getState().select(item.path);
+    if (!item) return;
+    usePlaybackStore.getState().pause();
+    useMediaStore.getState().select(item.path);
+    useUiStore.getState().setViewerMode('source');
   };
 
   // --- Drag from the media bin ---------------------------------------------
@@ -370,9 +394,14 @@ export function Timeline() {
     const s = store();
     const frame = frameDuration(fps);
     const mod = e.ctrlKey || e.metaKey;
+    const playback = usePlaybackStore.getState();
     switch (e.key) {
+      case ' ':
+        playback.toggle();
+        break;
       case 'ArrowLeft':
       case 'ArrowRight': {
+        playback.pause();
         const n = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1);
         s.setPlayhead(s.playheadUs + n * frame);
         break;
@@ -416,6 +445,8 @@ export function Timeline() {
       default: {
         const k = e.key.toLowerCase();
         if ((k === 's' && !mod) || (k === 'k' && mod)) s.splitAtPlayhead();
+        else if (k === 'k' && !mod) playback.pause();
+        else if (k === 'l' && !mod) playback.play();
         else if (k === 'a' && mod) s.selectAll();
         else if (k === 'n' && !mod) s.toggleSnapping();
         else return;

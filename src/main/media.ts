@@ -4,6 +4,7 @@ import { basename, isAbsolute, join } from 'node:path';
 import type { MediaInfo, Waveform } from '@shared/media';
 import { createLimiter } from './limit';
 import { parseProbe, runFfprobe } from './probe';
+import { makeProxy } from './proxy';
 import { makeThumbnail } from './thumbnail';
 import { makeWaveform } from './waveform';
 
@@ -37,11 +38,22 @@ export class MediaService {
   private readonly inflight = new Map<string, Promise<unknown>>();
   /** FFmpeg decodes are CPU-heavy; keep a couple running at a time. */
   private readonly limit = createLimiter(2);
+  /** Proxy encodes are long and use every core; run them one at a time. */
+  private readonly proxyLimit = createLimiter(1);
+  private readonly shutdown = new AbortController();
+
+  /** Called with (mediaId, 0–1) while proxies encode. */
+  onProxyProgress: (id: string, fraction: number) => void = () => {};
 
   constructor(
     private readonly cacheRoot: string,
     private readonly getTools: () => Promise<Tools>,
   ) {}
+
+  /** Kills running FFmpeg jobs (call on app quit). */
+  abortAll(): void {
+    this.shutdown.abort();
+  }
 
   async probe(path: string): Promise<MediaInfo> {
     if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('Expected an absolute path');
@@ -92,6 +104,36 @@ export class MediaService {
     return JSON.parse(await readFile(file, 'utf8')) as Waveform;
   }
 
+  /** Makes (or reuses) the preview proxy for a probed file. Resolves once it's on disk. */
+  async ensureProxy(id: string): Promise<void> {
+    const info = this.lookup(id);
+    if (info.kind === 'image') throw new Error('Stills do not need proxies');
+    await this.cached(
+      info,
+      'proxy.mp4',
+      async (tmp) => {
+        const { ffmpeg } = await this.getTools();
+        this.onProxyProgress(id, 0);
+        await makeProxy(
+          ffmpeg,
+          info,
+          tmp,
+          (f) => this.onProxyProgress(id, f),
+          this.shutdown.signal,
+        );
+      },
+      this.proxyLimit,
+    );
+    this.onProxyProgress(id, 1);
+  }
+
+  /** Path of a finished proxy, or undefined if there is none yet. */
+  async proxyPath(id: string): Promise<string | undefined> {
+    if (!this.registry.has(id)) return undefined;
+    const file = join(this.cacheRoot, CACHE_VERSION, id, 'proxy.mp4');
+    return (await exists(file)) ? file : undefined;
+  }
+
   /** Info for a previously probed file, or undefined. */
   get(id: string): MediaInfo | undefined {
     return this.registry.get(id);
@@ -108,6 +150,7 @@ export class MediaService {
     info: MediaInfo,
     fileName: string,
     generate: (tmpPath: string) => Promise<void>,
+    limit = this.limit,
   ): Promise<string> {
     const dir = join(this.cacheRoot, CACHE_VERSION, info.id);
     const file = join(dir, fileName);
@@ -116,7 +159,7 @@ export class MediaService {
     const key = `${info.id}/${fileName}`;
     let job = this.inflight.get(key);
     if (!job) {
-      job = this.limit(async () => {
+      job = limit(async () => {
         await mkdir(dir, { recursive: true });
         // Keep the extension last so ffmpeg can infer the output format.
         const tmp = join(dir, `tmp-${process.pid}-${Date.now()}-${fileName}`);

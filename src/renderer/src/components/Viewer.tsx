@@ -4,16 +4,20 @@ import { mediaUrl } from '@shared/mediaUrl';
 import { formatDuration } from '../lib/format';
 import { frameAt, frameCount, formatTimecode, lastFrameIndex } from '../lib/timecode';
 import { PlayerController, type PlayerSnapshot } from '../player/controller';
-import { useMediaStore, type MediaItem } from '../state/media';
+import { playbackUrl, useMediaStore, type MediaItem } from '../state/media';
+import { usePlaybackStore } from '../state/playback';
 import { useTimelineStore } from '../state/timeline';
 import { isTypingTarget, useUiStore } from '../state/ui';
+import { ProgramMonitor } from './ProgramMonitor';
 import { WaveformCanvas } from './WaveformCanvas';
 
-/** Source viewer for the clip selected in the media bin. */
+/** The viewer panel: the selected source clip, or the timeline's program output. */
 export function Viewer() {
   const item = useMediaStore((s) => s.items.find((i) => i.path === s.selectedPath));
   const info = item?.status === 'ready' ? item.info : undefined;
+  const mode = useUiStore((s) => s.viewerMode);
   const setActivePanel = useUiStore((s) => s.setActivePanel);
+  const setViewerMode = useUiStore((s) => s.setViewerMode);
 
   const append = () => {
     if (!info || !item) return;
@@ -24,7 +28,10 @@ export function Viewer() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'e' || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (isTypingTarget(e.target) || useUiStore.getState().activePanel === 'timeline') return;
+      const ui = useUiStore.getState();
+      if (isTypingTarget(e.target) || ui.activePanel === 'timeline' || ui.viewerMode !== 'source') {
+        return;
+      }
       e.preventDefault();
       append();
     };
@@ -32,18 +39,42 @@ export function Viewer() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const switchTo = (next: 'source' | 'timeline') => {
+    if (next === 'source') usePlaybackStore.getState().pause();
+    setViewerMode(next);
+  };
+
   return (
     <section className="panel preview" onPointerDownCapture={() => setActivePanel('source')}>
       <div className="panel-header">
-        <h2>Preview</h2>
-        {info && <span className="clip-name">{info.name}</span>}
-        {info && (
+        <div className="viewer-tabs" role="tablist">
+          <button
+            role="tab"
+            aria-selected={mode === 'source'}
+            className={`tab${mode === 'source' ? ' active' : ''}`}
+            onClick={() => switchTo('source')}
+          >
+            Source
+          </button>
+          <button
+            role="tab"
+            aria-selected={mode === 'timeline'}
+            className={`tab${mode === 'timeline' ? ' active' : ''}`}
+            onClick={() => switchTo('timeline')}
+          >
+            Timeline
+          </button>
+        </div>
+        {mode === 'source' && info && <span className="clip-name">{info.name}</span>}
+        {mode === 'source' && info && (
           <button className="btn append" onClick={append} title="Append to timeline (E)">
             Add to timeline
           </button>
         )}
       </div>
-      {!info ? (
+      {mode === 'timeline' ? (
+        <ProgramMonitor />
+      ) : !info || !item ? (
         <div className="viewer">
           <span className="placeholder">
             {item?.status === 'probing' ? 'Loading…' : 'Select a clip in the media bin'}
@@ -54,14 +85,37 @@ export function Viewer() {
           <img className="viewer-media" src={mediaUrl(info.id)} alt={info.name} />
         </div>
       ) : (
-        // Keyed so each clip gets a fresh controller and media element.
-        <Player key={info.id} info={info} item={item!} />
+        <SourcePlayer info={info} item={item} />
       )}
     </section>
   );
 }
 
-function Player({ info, item }: { info: MediaInfo; item: MediaItem }) {
+/** Plays the original, or the proxy when the original can't be previewed. */
+function SourcePlayer({ info, item }: { info: MediaInfo; item: MediaItem }) {
+  const url = playbackUrl(item);
+  if (!url) {
+    const failed = item.proxy?.status === 'error';
+    return (
+      <div className="viewer">
+        <div className="viewer-message">
+          <p>{info.proxyReason ?? 'The original could not be decoded.'}</p>
+          {failed ? (
+            <p className="error-text">Proxy failed: {item.proxy?.error}</p>
+          ) : (
+            <p className="placeholder">
+              Generating a preview proxy… {Math.round((item.proxy?.progress ?? 0) * 100)}%
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+  // Keyed so each clip (and the switch to its proxy) gets a fresh controller and element.
+  return <Player key={`${info.id}:${url}`} info={info} item={item} url={url} />;
+}
+
+function Player({ info, item, url }: { info: MediaInfo; item: MediaItem; url: string }) {
   const waveform = item.waveform ?? null;
   const [controller] = useState(
     () =>
@@ -82,8 +136,14 @@ function Player({ info, item }: { info: MediaInfo; item: MediaItem }) {
     [controller],
   );
 
-  const src = mediaUrl(info.id);
+  const src = url;
   const progress = snap.durationSec > 0 ? snap.timeSec / snap.durationSec : 0;
+
+  // The original turned out to be undecodable: fall back to a proxy.
+  const undecodable = snap.errorCode === 3 || snap.errorCode === 4;
+  useEffect(() => {
+    if (undecodable && !item.proxy) void useMediaStore.getState().requestProxy(item.path);
+  }, [undecodable, item.proxy, item.path]);
 
   return (
     <>
@@ -138,9 +198,7 @@ function markTimes(timeSec: number, info: MediaInfo) {
 
 function errorText(code: number, info: MediaInfo): string {
   const codec = info.video?.codec ?? info.audio?.codec ?? 'unknown';
-  if (code === 4) {
-    return `The preview can't decode this file (${codec}). Proxy playback is planned for phase 4.`;
-  }
+  if (code === 4) return `The preview can't decode this file (${codec}); making a proxy…`;
   if (code === 3) return `Decoding failed partway through this file (${codec}).`;
   if (code === 2) return 'The file could not be read. It may have been moved or deleted.';
   return 'Playback was aborted.';
@@ -317,7 +375,10 @@ function fmtMark(us: number, info: MediaInfo): string {
 function usePlayerShortcuts(controller: PlayerController, info: MediaInfo, path: string) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target) || useUiStore.getState().activePanel === 'timeline') return;
+      const ui = useUiStore.getState();
+      if (isTypingTarget(e.target) || ui.activePanel === 'timeline' || ui.viewerMode !== 'source') {
+        return;
+      }
       const setMarks = (m: { markIn?: number; markOut?: number }) =>
         useMediaStore.getState().setMarks(path, m);
 

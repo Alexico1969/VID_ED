@@ -62,6 +62,26 @@ describe.skipIf(!tools)('MediaService with real FFmpeg', () => {
         '1',
         file('still.png'),
       ]),
+      // 4:2:2 10-bit ProRes at 1280×720 with PCM audio: needs a proxy on every count.
+      runProcess(ffmpeg, [
+        ...q,
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=size=1280x720:rate=25:duration=2',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=330:duration=2',
+        '-c:v',
+        'prores_ks',
+        '-profile:v',
+        '2',
+        '-c:a',
+        'pcm_s16le',
+        '-shortest',
+        file('master.mov'),
+      ]),
       writeFile(file('notes.txt'), 'definitely not a video'),
     ]);
     service = new MediaService(cache, async () => tools!);
@@ -118,6 +138,40 @@ describe.skipIf(!tools)('MediaService with real FFmpeg', () => {
     const files = await readdir(join(dir, 'cache2', 'v1', info.id));
     expect(files).toEqual(['thumb.jpg']); // no leftover temp files
   });
+
+  it('flags ProRes for a proxy and encodes a 540p H.264/AAC one with progress', async () => {
+    const info = await service.probe(file('master.mov'));
+    expect(info.proxyReason).toMatch(/ProRes/);
+    expect(await service.proxyPath(info.id)).toBeUndefined();
+
+    const progress: number[] = [];
+    service.onProxyProgress = (id, f) => {
+      if (id === info.id) progress.push(f);
+    };
+    await service.ensureProxy(info.id);
+
+    const proxy = await service.proxyPath(info.id);
+    expect(proxy).toBeDefined();
+    const probed = await service.probe(proxy!);
+    expect(probed.video).toMatchObject({
+      codec: 'h264',
+      height: 540,
+      width: 960,
+      pixFmt: 'yuv420p',
+    });
+    expect(probed.audio).toMatchObject({ codec: 'aac', channels: 2 });
+    expect(probed.proxyReason).toBeNull();
+    expect(Math.abs(probed.durationUs! - info.durationUs!)).toBeLessThan(100_000);
+
+    expect(progress[0]).toBe(0);
+    expect(progress.at(-1)).toBe(1);
+    expect([...progress].sort((x, y) => x - y)).toEqual(progress); // never goes backwards
+
+    // A second request reuses the cached file.
+    progress.length = 0;
+    await service.ensureProxy(info.id);
+    expect(progress).toEqual([1]);
+  }, 60_000);
 
   it('rejects non-media, missing and relative paths with readable errors', async () => {
     await expect(service.probe(file('notes.txt'))).rejects.toThrow(/Unsupported or unreadable/);
