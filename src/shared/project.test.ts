@@ -124,3 +124,67 @@ describe('projectName', () => {
     expect(projectName(null)).toBe('Untitled');
   });
 });
+
+describe('format 2', () => {
+  it('upgrades version-1 projects', () => {
+    const v1 = mutate((p) => (p.version = 1));
+    expect(parseProject(v1).version).toBe(PROJECT_VERSION);
+  });
+
+  it('accepts effects and titles, and checks their ranges', () => {
+    const ok = mutate((p) => {
+      Object.assign(p.timeline.clips[0], {
+        speed: 2,
+        gainDb: -6,
+        fadeInUs: 500000,
+        transitionInUs: 1000000,
+        color: { brightness: 1.2, contrast: 0.9, saturation: 0 },
+        keyframes: [
+          { t: 0, db: 0 },
+          { t: 100, db: -12 },
+        ],
+      });
+      p.timeline.clips.push({
+        id: 't',
+        trackId: 'v2',
+        mediaId: '',
+        name: 'Title',
+        kind: 'title',
+        start: 0,
+        in: 0,
+        duration: 1000000,
+        sourceDuration: null,
+        title: {
+          text: 'Hi',
+          size: 0.08,
+          color: '#ffffff',
+          position: 'center',
+          bold: true,
+          background: false,
+        },
+      });
+    });
+    const p = parseProject(ok);
+    expect(p.timeline.clips[0]!.speed).toBe(2);
+    expect(p.timeline.clips[2]!.title?.text).toBe('Hi');
+
+    expect(() => parseProject(mutate((p) => (p.timeline.clips[0].speed = 10)))).toThrow(
+      'speed must be a number from 0.25 to 4',
+    );
+    expect(() =>
+      parseProject(
+        mutate((p) => (p.timeline.clips[0].color = { brightness: 3, contrast: 1, saturation: 1 })),
+      ),
+    ).toThrow('color.brightness');
+    expect(() =>
+      parseProject(mutate((p) => (p.timeline.clips[0].keyframes = [{ t: -5, db: 0 }]))),
+    ).toThrow('keyframes[0].t');
+    expect(() =>
+      parseProject(
+        mutate((p) =>
+          p.timeline.clips.push({ ...p.timeline.clips[1], id: 'x', kind: 'title', mediaId: '' }),
+        ),
+      ),
+    ).toThrow('title is missing');
+  });
+});

@@ -453,6 +453,7 @@ export function Timeline() {
         else if (k === 'l' && !mod) playback.play();
         else if (k === 'a' && mod) s.selectAll();
         else if (k === 'n' && !mod) s.toggleSnapping();
+        else if (k === 't' && !mod) s.addTitle();
         else return;
       }
     }
@@ -529,6 +530,17 @@ export function Timeline() {
           </button>
           <button className="btn" onClick={() => s.addTrack('audio')} title="Add audio track">
             +A
+          </button>
+          <span className="toolbar-sep" />
+          <button
+            className="btn"
+            onClick={() => {
+              s.addTitle();
+              setActivePanel('timeline'); // show it in the clip inspector
+            }}
+            title="Add a title at the playhead (T)"
+          >
+            + Title
           </button>
         </div>
       </div>

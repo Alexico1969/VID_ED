@@ -1,5 +1,5 @@
-import type { Clip, Timeline, Us } from '@shared/timeline';
-import { clipEnd } from '../timeline/ops';
+import { segments, segmentSourceTime, speedOf, type Segment } from '@shared/effects';
+import type { Timeline, Us } from '@shared/timeline';
 
 /** How far ahead clips get a media element and are pre-seeked to their in point. */
 export const PREROLL_US = 1_500_000;
@@ -7,48 +7,54 @@ export const PREROLL_US = 1_500_000;
 export const EARLY_START_US = 200_000;
 
 export interface FramePlan {
-  /** Clips under the playhead. */
-  active: Clip[];
-  /** Clips starting within the preroll window, to preload. */
-  upcoming: Clip[];
-  /** Active video/still clips in compositing order: bottom track first, top track last. */
-  layers: Clip[];
+  /** Segments under the playhead. */
+  active: Segment[];
+  /** Segments starting within the preroll window, to preload. */
+  upcoming: Segment[];
+  /** Active video/still/title segments in compositing order: bottom track first, then by time. */
+  layers: Segment[];
 }
 
 export function planAt(tl: Timeline, t: Us, preroll = PREROLL_US): FramePlan {
-  const active = tl.clips.filter((c) => c.start <= t && t < clipEnd(c));
-  const upcoming = tl.clips.filter((c) => c.start > t && c.start <= t + preroll);
-  // Tracks are listed top-first; draw bottom-first so higher tracks cover lower ones.
+  const all = segments(tl);
+  const active = all.filter((s) => s.start <= t && t < s.end);
+  const upcoming = all.filter((s) => s.start > t && s.start <= t + preroll);
+  // Tracks are listed top-first; draw bottom-first so higher tracks cover lower ones. Within a
+  // track, later segments draw over earlier ones (the incoming side of a crossfade).
   const videoTracks = tl.tracks
     .filter((tr) => tr.kind === 'video')
     .map((tr) => tr.id)
     .reverse();
-  const layers = videoTracks.flatMap((id) => active.filter((c) => c.trackId === id));
+  const layers = videoTracks.flatMap((id) =>
+    active.filter((s) => s.clip.trackId === id).sort((a, b) => a.start - b.start),
+  );
   return { active, upcoming, layers };
 }
 
-/** Source time (seconds) a clip should show at timeline time `t`. */
-export function sourceSeconds(clip: Clip, t: Us): number {
-  return (clip.in + (t - clip.start)) / 1e6;
+/** Source time (seconds) a segment should show at timeline time `t`. */
+export function sourceSeconds(seg: Segment, t: Us): number {
+  return segmentSourceTime(seg, t) / 1e6;
 }
 
 /**
- * For an upcoming clip during playback: the source time to start it at now so that it reaches
- * its in point exactly at the cut, or null if it's too far off (or starts too near the source's
- * head to run early).
+ * For an upcoming segment during playback: the source time to start it at now so that it
+ * reaches its start exactly on time, or null if it's too far off (or starts too near the
+ * source's head to run early).
  */
-export function earlyStartSeconds(clip: Clip, t: Us): number | null {
-  const lead = clip.start - t;
-  if (lead <= 0 || lead > EARLY_START_US || clip.in < lead) return null;
-  return (clip.in - lead) / 1e6;
+export function earlyStartSeconds(seg: Segment, t: Us): number | null {
+  const lead = seg.start - t;
+  const srcLead = lead * speedOf(seg.clip);
+  if (lead <= 0 || lead > EARLY_START_US || seg.srcStart < srcLead) return null;
+  return (seg.srcStart - srcLead) / 1e6;
 }
 
 /**
- * Where an upcoming clip's element should wait: exactly where an early start will begin
- * (EARLY_START_US before its in point), or the in point itself if the source has no room.
+ * Where an upcoming segment's element should wait: exactly where an early start will begin
+ * (EARLY_START_US before its start, in source time), or its first frame if the source has no room.
  */
-export function parkSeconds(clip: Clip): number {
-  return (clip.in >= EARLY_START_US ? clip.in - EARLY_START_US : clip.in) / 1e6;
+export function parkSeconds(seg: Segment): number {
+  const srcLead = EARLY_START_US * speedOf(seg.clip);
+  return (seg.srcStart >= srcLead ? seg.srcStart - srcLead : seg.srcStart) / 1e6;
 }
 
 /** Drift beyond this while playing triggers a hard seek. */
@@ -69,12 +75,13 @@ export const DRIFT_SMOOTHING = 0.15;
 
 export interface SyncDecision {
   seekTo: number | null;
+  /** Multiplier on the clip's own speed (1 = no correction). */
   rate: number;
 }
 
 /**
  * Keeps a media element locked to the timeline clock: seek on big drift, gently speed up or
- * slow down on (smoothed) small drift, leave it alone when close.
+ * slow down on (smoothed) small drift, leave it alone when close. Drift is in source seconds.
  *
  * `smoothedDrift` (seconds, element minus expected) defaults to the raw reading.
  */

@@ -1,4 +1,6 @@
-import type { Clip, Timeline, Us } from '@shared/timeline';
+import { cssFilter, gainAt, opacityAt, speedOf, type Segment } from '@shared/effects';
+import type { Timeline, Us } from '@shared/timeline';
+import { titleCanvas } from '../lib/titleRaster';
 import { frameDuration, timelineEnd } from '../timeline/ops';
 import {
   containRect,
@@ -32,11 +34,14 @@ export interface EngineDeps {
 type MediaEl = HTMLVideoElement | HTMLAudioElement;
 
 interface Slot {
-  clip: Clip;
+  seg: Segment;
   url: string | null;
   media: MediaEl | null;
   image: HTMLImageElement | null;
-  /** Smoothed drift (seconds) while playing; null right after a seek. */
+  /** The element's audio goes through this gain (volume envelope × fades; can exceed 1). */
+  gain: GainNode | null;
+  source: MediaElementAudioSourceNode | null;
+  /** Smoothed drift (source seconds) while playing; null right after a seek. */
   drift: number | null;
   /** Seek requested while another seek was running. */
   queued: number | null;
@@ -46,11 +51,14 @@ interface Slot {
 const START_TIMEOUT_MS = 500;
 /** A would-be master source further than this from the wall clock is not trusted. */
 const MASTER_TOLERANCE_US = 150_000;
+/** Gain changes glide over ~15 ms so per-frame updates don't click. */
+const GAIN_SMOOTHING_SEC = 0.015;
 
 /**
  * Plays a timeline: one pooled media element per clip near the playhead, all slaved to a shared
- * clock, composited onto a canvas each frame (top video track on top). Audio comes straight from
- * the elements, so a video clip's own sound is always in sync with its picture.
+ * clock, composited onto a canvas each frame (top video track on top), with per-clip speed,
+ * opacity ramps (fades, crossfades), colour filters and gain. The maths comes from
+ * @shared/effects so the preview matches the export.
  */
 export class TimelineEngine {
   private canvas: HTMLCanvasElement | null = null;
@@ -66,6 +74,7 @@ export class TimelineEngine {
   private readonly failed = new Set<string>();
   /** Master source and its reading last frame, to detect a stalled clock. */
   private masterLast: { slot: Slot; sec: number } | null = null;
+  private audio: AudioContext | null = null;
 
   constructor(private readonly deps: EngineDeps) {}
 
@@ -92,17 +101,20 @@ export class TimelineEngine {
     this.playing = true;
     this.starting = true;
     const token = ++this.startToken;
+    void this.audio?.resume();
 
-    // Cue every active clip at its exact source time and wait (briefly) for them to roll,
+    // Cue every active segment at its exact source time and wait (briefly) for them to roll,
     // so play() latency doesn't put the sources behind the clock from the first frame.
     const plan = planAt(tl, this.timeUs);
     this.reconcile(plan);
-    const starts = plan.active.map((clip) => {
-      const media = this.slots.get(clip.id)?.media;
-      if (!media) return Promise.resolve();
-      media.currentTime = sourceSeconds(clip, this.timeUs);
+    const starts = plan.active.map((seg) => {
+      const slot = this.slots.get(seg.clip.id);
+      const media = slot?.media;
+      if (!slot || !media) return Promise.resolve();
+      media.currentTime = sourceSeconds(seg, this.timeUs);
       media.muted = false;
-      media.playbackRate = 1;
+      media.playbackRate = speedOf(seg.clip);
+      if (slot.gain) slot.gain.gain.value = gainAt(seg, this.timeUs);
       return media.play().catch(() => {});
     });
     await Promise.race([Promise.all(starts), sleep(START_TIMEOUT_MS)]);
@@ -145,6 +157,8 @@ export class TimelineEngine {
     for (const id of [...this.slots.keys()]) this.release(id);
     this.host?.remove();
     this.host = null;
+    void this.audio?.close();
+    this.audio = null;
   }
 
   // --- Per-frame work ---------------------------------------------------------
@@ -178,11 +192,11 @@ export class TimelineEngine {
     const plan = planAt(tl, this.timeUs);
     this.reconcile(plan);
     const half = frameDuration(tl.fps) / 2e6;
-    for (const clip of plan.active) this.syncActive(clip, half);
-    for (const clip of plan.upcoming) this.syncUpcoming(clip);
+    for (const seg of plan.active) this.syncActive(seg, half);
+    for (const seg of plan.upcoming) this.syncUpcoming(seg);
     this.resync = false;
 
-    this.draw(plan);
+    this.draw(plan, tl);
     this.deps.onTick(this.timeUs, this.playing);
 
     if (this.playing || this.needsRedraw(plan)) this.requestFrame();
@@ -197,12 +211,12 @@ export class TimelineEngine {
     let best: { t: Us; audio: boolean; slot: Slot } | null = null;
     for (const slot of this.slots.values()) {
       const m = slot.media;
-      const c = slot.clip;
+      const s = slot.seg;
       if (!m || m.paused || m.seeking || m.readyState < 3) continue;
-      if (wallUs < c.start || wallUs >= c.start + c.duration) continue;
-      const t = c.start + (m.currentTime * 1e6 - c.in);
+      if (wallUs < s.start || wallUs >= s.end) continue;
+      const t = s.start + (m.currentTime * 1e6 - s.srcStart) / speedOf(s.clip);
       if (Math.abs(t - wallUs) > MASTER_TOLERANCE_US) continue;
-      const audio = c.kind === 'audio';
+      const audio = s.clip.kind === 'audio';
       if (!best || (audio && !best.audio)) best = { t, audio, slot };
     }
     if (!best) return null;
@@ -212,109 +226,128 @@ export class TimelineEngine {
     return best.t;
   }
 
-  private syncActive(clip: Clip, halfFrameSec: number): void {
-    const media = this.slots.get(clip.id)?.media;
-    if (!media || this.starting) return;
-    const expected = sourceSeconds(clip, this.timeUs);
+  private syncActive(seg: Segment, halfFrameSec: number): void {
+    const slot = this.slots.get(seg.clip.id);
+    const media = slot?.media;
+    if (!slot || !media || this.starting) return;
+    const expected = sourceSeconds(seg, this.timeUs);
+    const speed = speedOf(seg.clip);
     media.muted = false;
+    if (slot.gain && this.audio) {
+      slot.gain.gain.setTargetAtTime(
+        gainAt(seg, this.timeUs),
+        this.audio.currentTime,
+        GAIN_SMOOTHING_SEC,
+      );
+    }
 
     if (this.playing) {
-      if (this.resync) this.seekMedia(clip.id, expected);
+      if (this.resync) this.seekMedia(slot, expected);
       if (media.paused) {
-        if (Math.abs(media.currentTime - expected) > 0.03) this.seekMedia(clip.id, expected);
-        media.playbackRate = 1;
+        if (Math.abs(media.currentTime - expected) > 0.03) this.seekMedia(slot, expected);
+        media.playbackRate = speed;
         media.play().catch(() => {});
         return;
       }
-      this.correctDrift(clip.id, expected);
+      this.correctDrift(slot, expected);
     } else {
       if (!media.paused) media.pause();
       // Aim mid-frame so the decoder can't round onto the neighbouring frame.
-      const target = expected + halfFrameSec;
+      const target = expected + halfFrameSec * speed;
       const d = syncDecision(media.currentTime, target, false);
-      if (d.seekTo !== null) this.seekMedia(clip.id, d.seekTo);
+      if (d.seekTo !== null) this.seekMedia(slot, d.seekTo);
     }
   }
 
-  private syncUpcoming(clip: Clip): void {
-    const media = this.slots.get(clip.id)?.media;
-    if (!media) return;
+  private syncUpcoming(seg: Segment): void {
+    const slot = this.slots.get(seg.clip.id);
+    const media = slot?.media;
+    if (!slot || !media) return;
     media.muted = true;
-    const early = this.playing && !this.starting ? earlyStartSeconds(clip, this.timeUs) : null;
+    const early = this.playing && !this.starting ? earlyStartSeconds(seg, this.timeUs) : null;
     if (early !== null) {
       if (media.paused) {
         // Normally already parked here (see below), so this is just play() — no decode stall.
-        if (Math.abs(media.currentTime - early) > 0.05) this.seekMedia(clip.id, early);
-        media.playbackRate = 1;
+        if (Math.abs(media.currentTime - early) > 0.05) this.seekMedia(slot, early);
+        media.playbackRate = speedOf(seg.clip);
         media.play().catch(() => {});
       } else {
         // Already rolling: correct play() start-up latency before the cut arrives.
-        this.correctDrift(clip.id, sourceSeconds(clip, this.timeUs));
+        this.correctDrift(slot, sourceSeconds(seg, this.timeUs));
       }
       return;
     }
     if (!media.paused) media.pause();
     // Park where an early start would begin, so starting later needs no second seek.
-    const head = parkSeconds(clip);
-    if (!media.seeking && Math.abs(media.currentTime - head) > 0.05) this.seekMedia(clip.id, head);
+    const head = parkSeconds(seg);
+    if (!media.seeking && Math.abs(media.currentTime - head) > 0.05) this.seekMedia(slot, head);
   }
 
   /** Seeks on large drift; otherwise nudges the rate from the smoothed drift, in coarse steps. */
-  private correctDrift(clipId: string, expectedSec: number): void {
-    const slot = this.slots.get(clipId);
-    const media = slot?.media;
-    if (!slot || !media || media.seeking) return;
+  private correctDrift(slot: Slot, expectedSec: number): void {
+    const media = slot.media;
+    if (!media || media.seeking) return;
     const reading = media.currentTime - expectedSec;
     slot.drift = smoothDrift(slot.drift, reading);
     const d = syncDecision(media.currentTime, expectedSec, true, slot.drift);
     if (d.seekTo !== null) {
-      this.seekMedia(clipId, d.seekTo);
+      this.seekMedia(slot, d.seekTo);
       return;
     }
     // Only touch playbackRate when the step changes; each change costs an audio resync.
-    if (media.playbackRate !== d.rate) media.playbackRate = d.rate;
+    const rate = Number((speedOf(slot.seg.clip) * d.rate).toFixed(3));
+    if (media.playbackRate !== rate) media.playbackRate = rate;
   }
 
-  private seekMedia(clipId: string, sec: number): void {
-    const slot = this.slots.get(clipId);
-    if (!slot?.media) return;
+  private seekMedia(slot: Slot, sec: number): void {
+    if (!slot.media) return;
     slot.drift = null; // readings before the seek no longer apply
     if (slot.media.seeking) slot.queued = sec;
     else slot.media.currentTime = sec;
   }
 
   private needsRedraw(plan: FramePlan): boolean {
-    return plan.layers.some((c) => {
-      const s = this.slots.get(c.id);
+    return plan.layers.some((seg) => {
+      const s = this.slots.get(seg.clip.id);
       return !!s?.media && (s.media.seeking || s.media.readyState < 2);
     });
   }
 
   // --- Element pool -----------------------------------------------------------
 
-  private reconcile(plan: FramePlan): void {
-    const wanted = new Map<string, Clip>();
-    for (const c of [...plan.active, ...plan.upcoming]) wanted.set(c.id, c);
-
-    for (const [id, slot] of this.slots) {
-      const clip = wanted.get(id);
-      if (
-        !clip ||
-        clip.mediaId !== slot.clip.mediaId ||
-        this.deps.resolve(clip.mediaId).url !== slot.url
-      ) {
-        this.release(id);
-      } else {
-        slot.clip = clip; // pick up edits (trim, move)
-      }
-    }
-    for (const [id, clip] of wanted)
-      if (!this.slots.has(id)) this.slots.set(id, this.createSlot(clip));
+  private urlFor(seg: Segment): string | null {
+    return seg.clip.kind === 'title' ? null : this.deps.resolve(seg.clip.mediaId).url;
   }
 
-  private createSlot(clip: Clip): Slot {
-    const { url } = this.deps.resolve(clip.mediaId);
-    const slot: Slot = { clip, url, media: null, image: null, queued: null, drift: null };
+  private reconcile(plan: FramePlan): void {
+    const wanted = new Map<string, Segment>();
+    for (const s of [...plan.active, ...plan.upcoming]) wanted.set(s.clip.id, s);
+
+    for (const [id, slot] of this.slots) {
+      const seg = wanted.get(id);
+      if (!seg || seg.clip.mediaId !== slot.seg.clip.mediaId || this.urlFor(seg) !== slot.url) {
+        this.release(id);
+      } else {
+        slot.seg = seg; // pick up edits (trim, move, speed, effects)
+      }
+    }
+    for (const [id, seg] of wanted)
+      if (!this.slots.has(id)) this.slots.set(id, this.createSlot(seg));
+  }
+
+  private createSlot(seg: Segment): Slot {
+    const url = this.urlFor(seg);
+    const slot: Slot = {
+      seg,
+      url,
+      media: null,
+      image: null,
+      gain: null,
+      source: null,
+      queued: null,
+      drift: null,
+    };
+    const { clip } = seg;
     if (!url) return slot;
 
     if (clip.kind === 'image') {
@@ -330,6 +363,7 @@ export class TimelineEngine {
     media.crossOrigin = 'anonymous';
     media.preload = 'auto';
     media.muted = true;
+    media.preservesPitch = true;
     if (media instanceof HTMLVideoElement) media.playsInline = true;
     media.addEventListener('seeked', () => {
       if (slot.queued !== null && slot.media) {
@@ -350,6 +384,13 @@ export class TimelineEngine {
     // which makes canvas playback choppy and drift readings stale. Keep them in a hidden host.
     this.mediaHost().appendChild(media);
     slot.media = media;
+
+    // Route the element's sound through a gain node so envelopes can boost and ramp smoothly.
+    this.audio ??= new AudioContext({ latencyHint: 'interactive' });
+    slot.source = this.audio.createMediaElementSource(media);
+    slot.gain = this.audio.createGain();
+    slot.gain.gain.value = gainAt(seg, this.timeUs);
+    slot.source.connect(slot.gain).connect(this.audio.destination);
     return slot;
   }
 
@@ -386,12 +427,14 @@ export class TimelineEngine {
       slot.media.load(); // frees the decoder
       slot.media.remove();
     }
+    slot.source?.disconnect();
+    slot.gain?.disconnect();
     this.slots.delete(id);
   }
 
   // --- Compositing ------------------------------------------------------------
 
-  private draw(plan: FramePlan): void {
+  private draw(plan: FramePlan, tl: Timeline): void {
     const canvas = this.canvas;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
@@ -399,21 +442,34 @@ export class TimelineEngine {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
 
-    for (const clip of plan.layers) {
+    for (const seg of plan.layers) {
+      const { clip } = seg;
+      const alpha = opacityAt(seg, this.timeUs);
+      if (alpha <= 0) continue;
       const slot = this.slots.get(clip.id);
-      if (!slot?.url) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.filter = cssFilter(clip.color);
+
+      if (clip.kind === 'title' && clip.title) {
+        // Rendered at sequence size (same bitmap as the export), scaled to the preview.
+        ctx.drawImage(titleCanvas(clip.title, tl.width, tl.height), 0, 0, W, H);
+      } else if (!slot?.url) {
+        ctx.restore();
         this.drawMessage(ctx, W, H, clip.name, this.deps.resolve(clip.mediaId).message);
         continue;
+      } else {
+        const img = slot.image;
+        const video = slot.media instanceof HTMLVideoElement ? slot.media : null;
+        if (img?.complete && img.naturalWidth > 0) {
+          const r = containRect(img.naturalWidth, img.naturalHeight, W, H);
+          ctx.drawImage(img, r.x, r.y, r.w, r.h);
+        } else if (video && video.readyState >= 2 && video.videoWidth > 0) {
+          const r = containRect(video.videoWidth, video.videoHeight, W, H);
+          ctx.drawImage(video, r.x, r.y, r.w, r.h);
+        }
       }
-      const img = slot.image;
-      const video = slot.media instanceof HTMLVideoElement ? slot.media : null;
-      if (img?.complete && img.naturalWidth > 0) {
-        const r = containRect(img.naturalWidth, img.naturalHeight, W, H);
-        ctx.drawImage(img, r.x, r.y, r.w, r.h);
-      } else if (video && video.readyState >= 2 && video.videoWidth > 0) {
-        const r = containRect(video.videoWidth, video.videoHeight, W, H);
-        ctx.drawImage(video, r.x, r.y, r.w, r.h);
-      }
+      ctx.restore();
     }
   }
 

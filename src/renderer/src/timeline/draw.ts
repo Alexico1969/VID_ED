@@ -1,5 +1,6 @@
 import type { Waveform } from '@shared/media';
 import type { Clip, Timeline, Us } from '@shared/timeline';
+import { dbAt, MAX_DB, MIN_DB, speedOf } from '@shared/effects';
 import { formatTimecode, frameAt } from '../lib/timecode';
 import { bucketMax } from '../lib/waveform';
 import { clipEnd } from './ops';
@@ -37,6 +38,7 @@ const C = {
   image: '#6a4c93',
   audio: '#2f7a5a',
   offline: '#6e2a2a',
+  title: '#8a5a1f',
   clipText: '#e6e7ea',
   selected: '#ffd54a',
   playhead: '#ff5a5a',
@@ -48,6 +50,7 @@ const KIND_COLOR: Record<Clip['kind'], string> = {
   video: C.video,
   image: C.image,
   audio: C.audio,
+  title: C.title,
 };
 
 /** Draws the whole timeline. `width`/`height` are CSS pixels; the context is pre-scaled by DPR. */
@@ -210,14 +213,28 @@ function drawClip(
     drawWaveSlice(ctx, wave, clip, Math.max(0, x0), Math.min(width, x1), x0, x1, wy, wh);
   }
 
-  // Name label.
+  drawEffects(ctx, clip, s, x0, x1, y, h);
+
+  // Name label (titles show their text).
   if (w > 30) {
     ctx.fillStyle = 'rgb(0 0 0 / 35%)';
     ctx.fillRect(x0, y, w, 14);
     ctx.fillStyle = C.clipText;
     ctx.font = '11px system-ui, "Segoe UI", sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillText(clip.name, Math.max(x0, 0) + 4, y + 1.5, Math.max(0, x1 - Math.max(x0, 0) - 8));
+    const label =
+      clip.kind === 'title' ? `T  ${clip.title?.text.split('\n')[0] || 'Title'}` : clip.name;
+    const speed = speedOf(clip);
+    // The speed badge only shows when there's room; don't squeeze the name for it otherwise.
+    const badge = speed !== 1 && w > 70 ? `${Math.round(speed * 100)}%` : '';
+    const room = Math.max(0, x1 - Math.max(x0, 0) - 8 - (badge ? 36 : 0));
+    ctx.fillText(label, Math.max(x0, 0) + 4, y + 1.5, room);
+    if (badge) {
+      ctx.fillStyle = C.selected;
+      ctx.textAlign = 'right';
+      ctx.fillText(badge, Math.min(x1, width) - 4, y + 1.5);
+      ctx.textAlign = 'start';
+    }
   }
   ctx.restore();
 
@@ -227,6 +244,82 @@ function drawClip(
   ctx.roundRect(x0 + 0.5, y + 0.5, w - 1, h - 1, 3);
   ctx.stroke();
   ctx.lineWidth = 1;
+
+  // Crossfade: a bow-tie centred on the cut, drawn outside the clip's clipping so it
+  // spans both clips.
+  const tr = ((clip.transitionInUs ?? 0) / 1e6) * s.view.pxPerSec * 0.5;
+  if (tr > 1) {
+    const top = y + 14;
+    const bottom = y + h;
+    ctx.strokeStyle = 'rgb(255 255 255 / 80%)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0 - tr, top);
+    ctx.lineTo(x0 + tr, bottom);
+    ctx.moveTo(x0 - tr, bottom);
+    ctx.lineTo(x0 + tr, top);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+}
+
+/** Fade ramps and the volume line (inside the clip's clipping area). */
+function drawEffects(
+  ctx: CanvasRenderingContext2D,
+  clip: Clip,
+  s: DrawState,
+  x0: number,
+  x1: number,
+  y: number,
+  h: number,
+) {
+  const px = (us: number) => (us / 1e6) * s.view.pxPerSec;
+  const top = y + 14;
+  const bottom = y + h;
+
+  // Fades: a shaded triangle from the clip's corner, like most NLEs.
+  ctx.fillStyle = 'rgb(0 0 0 / 40%)';
+  const fin = px(clip.fadeInUs ?? 0);
+  if (fin > 1) {
+    ctx.beginPath();
+    ctx.moveTo(x0, top);
+    ctx.lineTo(x0 + fin, top);
+    ctx.lineTo(x0, bottom);
+    ctx.fill();
+  }
+  const fout = px(clip.fadeOutUs ?? 0);
+  if (fout > 1) {
+    ctx.beginPath();
+    ctx.moveTo(x1, top);
+    ctx.lineTo(x1 - fout, top);
+    ctx.lineTo(x1, bottom);
+    ctx.fill();
+  }
+
+  // Volume line: 0 dB a quarter down, −60 dB at the bottom.
+  const hasVolume = (clip.keyframes?.length ?? 0) > 0 || (clip.gainDb ?? 0) !== 0;
+  if (hasVolume && clip.kind !== 'image' && clip.kind !== 'title') {
+    const yFor = (db: number) => {
+      const f = (Math.min(MAX_DB, Math.max(MIN_DB, db)) - MIN_DB) / (MAX_DB - MIN_DB);
+      return bottom - f * (bottom - top);
+    };
+    ctx.strokeStyle = C.selected;
+    ctx.beginPath();
+    const steps = Math.max(2, Math.min(200, Math.round(x1 - x0)));
+    for (let i = 0; i <= steps; i++) {
+      const x = x0 + ((x1 - x0) * i) / steps;
+      const yy = yFor(dbAt(clip, (clip.duration * i) / steps));
+      if (i === 0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+    ctx.fillStyle = C.selected;
+    for (const k of clip.keyframes ?? []) {
+      ctx.beginPath();
+      ctx.arc(x0 + px(k.t), yFor(k.db), 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 /** Draws the part of a waveform covered by the clip's in/out, for its visible pixels only. */
@@ -243,8 +336,8 @@ function drawWaveSlice(
 ) {
   const pps = wave.peaksPerSecond;
   const fullW = x1 - x0;
-  const fromPeak = ((clip.in + ((visX0 - x0) / fullW) * clip.duration) / 1e6) * pps;
-  const toPeak = ((clip.in + ((visX1 - x0) / fullW) * clip.duration) / 1e6) * pps;
+  const fromPeak = ((clip.in + ((visX0 - x0) / fullW) * clip.duration * speedOf(clip)) / 1e6) * pps;
+  const toPeak = ((clip.in + ((visX1 - x0) / fullW) * clip.duration * speedOf(clip)) / 1e6) * pps;
   const slice = wave.peaks.slice(Math.floor(fromPeak), Math.ceil(toPeak));
   const cols = Math.max(1, Math.round(visX1 - visX0));
   const peaks = bucketMax(slice, cols);

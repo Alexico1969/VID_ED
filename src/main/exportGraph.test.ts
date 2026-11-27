@@ -114,3 +114,61 @@ describe('buildExport', () => {
     );
   });
 });
+
+describe('buildExport effects', () => {
+  const one = (extra: Partial<Clip>, mediaId = 'vid'): ExportRequest =>
+    request([{ ...clip('a', mediaId, 'v1', 1, 2, 4), ...extra }]);
+
+  it('reads speed × duration of source and retimes video and audio', () => {
+    const p = build(one({ speed: 2 }));
+    expect(p.args.join(' ')).toContain('-ss 4.000000 -t 4.000000 -i C:\\v.mp4');
+    expect(p.graph).toContain('setpts=(PTS-STARTPTS)/2.000000');
+    expect(p.graph).toContain('atempo=2');
+  });
+
+  it('applies colour, fades and the volume envelope', () => {
+    const p = build(
+      one({
+        color: { brightness: 0.5, contrast: 1, saturation: 1 },
+        fadeInUs: 500_000,
+        fadeOutUs: 250_000,
+        keyframes: [
+          { t: 0, db: 0 },
+          { t: S, db: -12 },
+        ],
+      }),
+    );
+    expect(p.graph).toContain('format=rgba,colorchannelmixer=rr=0.500000');
+    expect(p.graph).toContain('fade=t=in:st=0:d=0.500000:alpha=1');
+    expect(p.graph).toContain('fade=t=out:st=1.750000:d=0.250000:alpha=1');
+    expect(p.graph).toContain('afade=t=in:st=0:d=0.500000');
+    expect(p.graph).toMatch(/volume=eval=frame:volume='if\(/);
+  });
+
+  it('extends both sides of a crossfade', () => {
+    const p = build(
+      request([
+        clip('a', 'vid', 'v1', 0, 2, 1),
+        { ...clip('b', 'mute', 'v1', 2, 2, 3), transitionInUs: S },
+      ]),
+    );
+    const s = p.args.join(' ');
+    expect(s).toContain('-ss 1.000000 -t 2.500000 -i C:\\v.mp4'); // a runs 0.5 s past its end
+    expect(s).toContain('-ss 2.500000 -t 2.500000 -i C:\\mute.mp4'); // b starts 0.5 s early
+    expect(p.graph).toContain('setpts=PTS+1.500000/TB');
+    expect(p.graph).toContain('fade=t=in:st=0:d=1.000000:alpha=1');
+  });
+
+  it('feeds titles from rendered PNGs', () => {
+    const req = request([
+      { ...clip('t', 'none', 'v2', 0, 1), kind: 'title', mediaId: '', sourceDuration: null },
+    ]);
+    const p = buildExport(req, lookup, 'g', 'o', (id) =>
+      id === 't' ? 'C:\\title.png' : undefined,
+    );
+    expect(p.args.join(' ')).toContain(
+      '-loop 1 -framerate 30000/1001 -t 1.000000 -i C:\\title.png',
+    );
+    expect(() => buildExport(req, lookup, 'g', 'o')).toThrow(/was not rendered/);
+  });
+});

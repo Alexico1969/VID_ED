@@ -41,7 +41,14 @@ export class Exporter {
     const graphPath = join(work, 'graph.txt');
     const partPath = `${req.outputPath}.part`;
     try {
-      const plan = buildExport(req, this.lookup, graphPath, partPath);
+      // Titles arrive as PNGs rendered by the app; give each a file FFmpeg can read.
+      const titleFiles = new Map<string, string>();
+      for (const [clipId, png] of Object.entries(req.titles ?? {})) {
+        const file = join(work, `title-${titleFiles.size}.png`);
+        await writeFile(file, png);
+        titleFiles.set(clipId, file);
+      }
+      const plan = buildExport(req, this.lookup, graphPath, partPath, (id) => titleFiles.get(id));
       await writeFile(graphPath, plan.graph, 'utf8');
       const ffmpeg = await this.getFfmpeg();
       const parser = new ProgressParser(plan.durationUs, onProgress);

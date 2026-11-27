@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { sizeOptions, type PresetId } from '@shared/export';
+import type { Timeline } from '@shared/timeline';
 import { errorMessage } from '../lib/format';
+import { titlePng } from '../lib/titleRaster';
 import { usePlaybackStore } from './playback';
 import { useTimelineStore } from './timeline';
 
@@ -77,6 +79,7 @@ export const useExportStore = create<ExportState>()((set, get) => ({
         width: size.width,
         height: size.height,
         outputPath,
+        titles: await renderTitles(timeline),
       });
       set({ status: 'done', progress: 1, outputPath: written, finishedAt: Date.now() });
     } catch (err) {
@@ -92,6 +95,16 @@ export const useExportStore = create<ExportState>()((set, get) => ({
     if (get().status === 'running') void window.api.cancelExport();
   },
 }));
+
+/** Rasterises every title at sequence size — the same bitmaps the preview draws. */
+export async function renderTitles(timeline: Timeline): Promise<Record<string, Uint8Array>> {
+  const out: Record<string, Uint8Array> = {};
+  for (const c of timeline.clips) {
+    if (c.kind === 'title' && c.title)
+      out[c.id] = await titlePng(c.title, timeline.width, timeline.height);
+  }
+  return out;
+}
 
 /** Default file name: the first clip's name (without extension) plus "edit". */
 function suggestedName(): string {

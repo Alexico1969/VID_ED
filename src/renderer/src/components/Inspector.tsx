@@ -2,10 +2,29 @@ import type { ReactNode } from 'react';
 import type { MediaInfo } from '@shared/media';
 import { formatBitRate, formatBytes, formatDuration, formatFps } from '../lib/format';
 import { useMediaStore, type MediaItem } from '../state/media';
+import { useTimelineStore } from '../state/timeline';
+import { useUiStore } from '../state/ui';
+import { ClipInspector } from './ClipInspector';
 import { WaveformCanvas } from './WaveformCanvas';
 
 export function Inspector() {
   const item = useMediaStore((s) => s.items.find((i) => i.path === s.selectedPath));
+  // With the timeline in charge and one clip selected, show that clip's properties.
+  const clip = useTimelineStore((s) =>
+    s.selection.length === 1 ? s.timeline.clips.find((c) => c.id === s.selection[0]) : undefined,
+  );
+  const timelineActive = useUiStore((s) => s.activePanel === 'timeline');
+
+  if (clip && timelineActive) {
+    return (
+      <section className="panel inspector">
+        <div className="panel-header">
+          <h2>Clip</h2>
+        </div>
+        <ClipInspector clip={clip} />
+      </section>
+    );
+  }
 
   return (
     <section className="panel inspector">

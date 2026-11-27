@@ -2,7 +2,7 @@ import type { MediaKind } from './media';
 import type { Timeline } from './timeline';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 1;
+export const PROJECT_VERSION = 2;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -101,16 +101,63 @@ function validateTimeline(t: unknown, mediaIds: ReadonlySet<string>): Timeline {
     clipIds.add(id);
     if (!trackIds.has(str(c['trackId'], `${w}.trackId`)))
       fail(`${w}.trackId`, 'refers to a missing track');
-    if (!mediaIds.has(str(c['mediaId'], `${w}.mediaId`)))
-      fail(`${w}.mediaId`, 'refers to missing media');
+    const kind = c['kind'] as string;
+    if (kind === 'title') {
+      validateTitle(c['title'], `${w}.title`);
+    } else {
+      if (!KINDS.has(kind)) fail(`${w}.kind`, 'is not a media kind');
+      if (!mediaIds.has(str(c['mediaId'], `${w}.mediaId`)))
+        fail(`${w}.mediaId`, 'refers to missing media');
+    }
     str(c['name'], `${w}.name`);
-    if (!KINDS.has(c['kind'] as string)) fail(`${w}.kind`, 'is not a media kind');
     int(c['start'], `${w}.start`);
     int(c['in'], `${w}.in`);
     int(c['duration'], `${w}.duration`, 1);
     if (c['sourceDuration'] !== null) int(c['sourceDuration'], `${w}.sourceDuration`, 1);
+    validateEffects(c, w);
   });
   return t as unknown as Timeline;
+}
+
+function num(v: unknown, where: string, lo: number, hi: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) {
+    fail(where, `must be a number from ${lo} to ${hi}`);
+  }
+  return v;
+}
+
+function validateTitle(t: unknown, w: string) {
+  if (!isObj(t)) fail(w, 'is missing');
+  if (typeof t['text'] !== 'string') fail(`${w}.text`, 'must be text');
+  num(t['size'], `${w}.size`, 0.005, 1);
+  if (typeof t['color'] !== 'string' || !/^#[0-9a-f]{6}$/i.test(t['color']))
+    fail(`${w}.color`, 'must be #rrggbb');
+  if (!['center', 'lower-third', 'top'].includes(t['position'] as string))
+    fail(`${w}.position`, 'is not a position');
+  if (typeof t['bold'] !== 'boolean') fail(`${w}.bold`, 'must be true or false');
+  if (typeof t['background'] !== 'boolean') fail(`${w}.background`, 'must be true or false');
+}
+
+/** Effect fields added in format 2. All optional. */
+function validateEffects(c: Json, w: string) {
+  if (c['speed'] !== undefined) num(c['speed'], `${w}.speed`, 0.25, 4);
+  if (c['gainDb'] !== undefined) num(c['gainDb'], `${w}.gainDb`, -60, 12);
+  for (const k of ['fadeInUs', 'fadeOutUs', 'transitionInUs']) {
+    if (c[k] !== undefined) int(c[k], `${w}.${k}`);
+  }
+  if (c['color'] !== undefined) {
+    const col = c['color'];
+    if (!isObj(col)) fail(`${w}.color`, 'must be an object');
+    for (const k of ['brightness', 'contrast', 'saturation']) num(col[k], `${w}.color.${k}`, 0, 2);
+  }
+  if (c['keyframes'] !== undefined) {
+    if (!Array.isArray(c['keyframes'])) fail(`${w}.keyframes`, 'must be a list');
+    c['keyframes'].forEach((k: unknown, j: number) => {
+      if (!isObj(k)) fail(`${w}.keyframes[${j}]`, 'must be an object');
+      int(k['t'], `${w}.keyframes[${j}].t`);
+      num(k['db'], `${w}.keyframes[${j}].db`, -60, 12);
+    });
+  }
 }
 
 function validateMedia(list: unknown): SavedMedia[] {
@@ -132,10 +179,14 @@ function validateMedia(list: unknown): SavedMedia[] {
 }
 
 /**
- * Upgrades older project versions in place, one step at a time. Index `n` turns version n+1
- * into n+2. Empty while version 1 is the only one; add a step when the format changes.
+ * Upgrades older project versions, one step at a time. Index `n` turns version n+1 into n+2.
  */
-const MIGRATIONS: Array<(p: Json) => Json> = [];
+const MIGRATIONS: Array<(p: Json) => Json> = [
+  // 1 → 2: clip effects (speed, colour, volume, fades, transitions) and titles were added.
+  // All new fields are optional, so v1 data is already valid v2. The bump exists so older
+  // builds refuse v2 files instead of silently dropping the effects when re-saving.
+  (p) => ({ ...p, version: 2 }),
+];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */
 export function parseProject(text: string): ProjectFile {

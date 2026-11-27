@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyTimeline, type Clip, type Timeline } from '@shared/timeline';
 import {
   addMedia,
+  addTitle,
   addTrack,
   appendMedia,
   clearRange,
@@ -12,11 +13,13 @@ import {
   moveClips,
   placeClips,
   quantize,
+  setSpeed,
   snapPoints,
   splitAt,
   STILL_DURATION_US,
   timelineEnd,
   trimClip,
+  updateClip,
   type MediaSource,
 } from './ops';
 
@@ -311,5 +314,113 @@ describe('snapping', () => {
     expect(findSnap([3 * S], pts, 0.2 * S)).toBeNull();
     // End edge closer than start edge.
     expect(findSnap([1.5 * S, 4.95 * S], pts, 0.2 * S)).toEqual({ shift: 0.05 * S, at: 5 * S });
+  });
+});
+
+describe('speed-aware editing', () => {
+  const fast = (): Timeline => {
+    const t = tl(['f', 'v1', 0, 4, 2]);
+    return { ...t, clips: [{ ...t.clips[0]!, speed: 2 }] }; // plays source 2–10 s
+  };
+  const one = (t: Timeline, id = 'f') => t.clips.find((c) => c.id === id)!;
+
+  it('advances the source twice as fast when splitting and overwriting a 2× clip', () => {
+    const { timeline } = splitAt(fast(), 1 * S, [], ids());
+    expect(
+      clipsOnTrack(timeline, 'v1').map((c) => [c.start / S, c.in / S, c.duration / S]),
+    ).toEqual([
+      [0, 2, 1],
+      [1, 4, 3],
+    ]);
+    const cleared = clearRange(fast().clips, 'v1', 0, 1 * S, new Set(), ids());
+    expect(cleared[0]).toMatchObject({ start: S, in: 4 * S, duration: 3 * S });
+  });
+
+  it('limits trims by the source at speed', () => {
+    // Source is 10 s; from in 2 s at 2× there's 4 s of timeline available in total.
+    expect(one(trimClip(fast(), 'f', 'end', 10 * S)).duration).toBe(4 * S);
+    expect(one(trimClip(fast(), 'f', 'start', -10 * S))).toMatchObject({ start: 0, in: 2 * S });
+    const later = { ...fast(), clips: [{ ...fast().clips[0]!, start: 5 * S }] };
+    expect(one(trimClip(later, 'f', 'start', -10 * S))).toMatchObject({ start: 4 * S, in: 0 });
+  });
+
+  it('changes duration with speed, keeping the source range, but stops at the next clip', () => {
+    let t = setSpeed(tl(['a', 'v1', 0, 4], ['b', 'v1', 10, 1]), 'a', 0.5);
+    expect(one(t, 'a')).toMatchObject({ speed: 0.5, duration: 8 * S, in: 0 });
+    t = setSpeed(t, 'a', 0.25); // would be 16 s; only 10 s until b
+    expect(one(t, 'a').duration).toBe(10 * S);
+    t = setSpeed(t, 'a', 1);
+    expect(one(t, 'a').speed).toBeUndefined();
+    expect(setSpeed(t, 'a', 9).clips[0]!.speed).toBe(4); // clamped
+  });
+});
+
+describe('effects editing', () => {
+  it('clamps and normalises inspector edits', () => {
+    let t = tl(['a', 'v1', 0, 4]);
+    t = updateClip(t, 'a', {
+      gainDb: 40,
+      fadeInUs: 10 * S,
+      color: { brightness: 5, contrast: 1, saturation: -1 },
+    });
+    expect(t.clips[0]).toMatchObject({
+      gainDb: 12,
+      fadeInUs: 4 * S,
+      color: { brightness: 2, saturation: 0 },
+    });
+    t = updateClip(t, 'a', { color: { brightness: 1, contrast: 1, saturation: 1 }, fadeInUs: 0 });
+    expect(t.clips[0]!.color).toBeUndefined();
+    expect(t.clips[0]!.fadeInUs).toBeUndefined();
+    t = updateClip(t, 'a', {
+      keyframes: [
+        { t: 9 * S, db: -99 },
+        { t: -1, db: 0 },
+      ],
+    });
+    expect(t.clips[0]!.keyframes).toEqual([
+      { t: 0, db: 0 },
+      { t: 4 * S, db: -60 },
+    ]);
+  });
+
+  it('splits fades and keyframes between the two halves', () => {
+    let t = tl(['a', 'v1', 0, 4]);
+    t = updateClip(t, 'a', {
+      fadeInUs: S,
+      fadeOutUs: S,
+      transitionInUs: S,
+      keyframes: [
+        { t: 0, db: 0 },
+        { t: 4 * S, db: -40 },
+      ],
+    });
+    const { timeline } = splitAt(t, 2 * S, [], ids());
+    const [left, right] = clipsOnTrack(timeline, 'v1');
+    expect(left).toMatchObject({ fadeInUs: S, transitionInUs: S });
+    expect(left!.fadeOutUs).toBeUndefined();
+    expect(right).toMatchObject({ fadeOutUs: S });
+    expect(right!.fadeInUs).toBeUndefined();
+    expect(right!.transitionInUs).toBeUndefined();
+    expect(left!.keyframes).toEqual([
+      { t: 0, db: 0 },
+      { t: 2 * S, db: -20 },
+    ]);
+    expect(right!.keyframes).toEqual([
+      { t: 0, db: -20 },
+      { t: 2 * S, db: -40 },
+    ]);
+  });
+
+  it('adds titles on the top video track at the playhead', () => {
+    const { timeline, clipId } = addTitle(tl(), 1.01 * S, () => 't1');
+    expect(clipId).toBe('t1');
+    expect(timeline.clips[0]).toMatchObject({
+      kind: 'title',
+      trackId: 'v2',
+      start: S,
+      mediaId: '',
+      sourceDuration: null,
+    });
+    expect(timeline.clips[0]!.title?.text).toBe('Title');
   });
 });

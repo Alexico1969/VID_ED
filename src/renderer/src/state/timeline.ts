@@ -3,6 +3,10 @@ import type { MediaInfo } from '@shared/media';
 import { emptyTimeline, type Timeline, type TrackKind, type Us } from '@shared/timeline';
 import {
   addMedia,
+  addTitle,
+  setSpeed,
+  updateClip,
+  type ClipPatch,
   addTrack,
   appendMedia,
   deleteClips,
@@ -37,7 +41,11 @@ interface TimelineState {
   snapping: boolean;
 
   /** Replaces the timeline as one undoable step (no-op if unchanged). */
-  commit(next: Timeline): void;
+  commit(next: Timeline, opts?: { coalesce?: string }): void;
+  /** Inspector edit; slider drags (same `coalesce` key within a second) become one undo step. */
+  updateClip(id: string, patch: ClipPatch, coalesce?: string): void;
+  setSpeed(id: string, speed: number): void;
+  addTitle(): void;
   undo(): void;
   redo(): void;
 
@@ -74,6 +82,8 @@ export function remapTimeline(tl: Timeline, map: ReadonlyMap<string, string>): T
 }
 
 export function createTimelineStore(newId: IdFactory = randomId) {
+  /** The last coalescing edit, so a slider drag becomes one undo step. */
+  let lastCoalesce: { key: string; at: number } | null = null;
   return create<TimelineState>()((set, get) => {
     /** Commits and selects `selection` (pruned to clips that still exist). */
     const apply = (next: Timeline, selection?: string[]) => {
@@ -104,13 +114,35 @@ export function createTimelineStore(newId: IdFactory = randomId) {
         });
       },
 
-      commit(next) {
+      commit(next, opts) {
         const { timeline, past } = get();
         if (next === timeline) return;
+        const now = Date.now();
+        if (opts?.coalesce && lastCoalesce?.key === opts.coalesce && now - lastCoalesce.at < 1000) {
+          // Same continuous edit: replace the current state, keep the undo point from its start.
+          lastCoalesce.at = now;
+          set({ timeline: next, future: [] });
+          return;
+        }
+        lastCoalesce = opts?.coalesce ? { key: opts.coalesce, at: now } : null;
         set({ timeline: next, past: [...past, timeline].slice(-HISTORY_LIMIT), future: [] });
       },
 
+      updateClip(id, patch, coalesce) {
+        get().commit(updateClip(get().timeline, id, patch), coalesce ? { coalesce } : undefined);
+      },
+
+      setSpeed(id, speed) {
+        get().commit(setSpeed(get().timeline, id, speed), { coalesce: `${id}:speed` });
+      },
+
+      addTitle() {
+        const { timeline, clipId } = addTitle(get().timeline, get().playheadUs, newId);
+        if (clipId) apply(timeline, [clipId]);
+      },
+
       undo() {
+        lastCoalesce = null;
         const { past, future, timeline } = get();
         const prev = past.at(-1);
         if (!prev) return;
@@ -119,6 +151,7 @@ export function createTimelineStore(newId: IdFactory = randomId) {
       },
 
       redo() {
+        lastCoalesce = null;
         const { past, future, timeline } = get();
         const next = future.at(-1);
         if (!next) return;

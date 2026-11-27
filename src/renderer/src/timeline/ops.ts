@@ -8,6 +8,17 @@
 import type { MediaKind, Rational } from '@shared/media';
 import type { Clip, Timeline, Track, TrackKind, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
+import {
+  clamp,
+  cropKeyframes,
+  DEFAULT_TITLE,
+  isNeutralColor,
+  MAX_DB,
+  MAX_SPEED,
+  MIN_DB,
+  MIN_SPEED,
+  speedOf,
+} from '@shared/effects';
 
 export type IdFactory = () => string;
 export const randomId: IdFactory = () => crypto.randomUUID();
@@ -53,6 +64,43 @@ export function primaryTrack(tl: Timeline, kind: TrackKind): Track | undefined {
 
 // --- Overwrite core --------------------------------------------------------
 
+// --- Clip reshaping (speed-, keyframe- and fade-aware) -------------------------
+
+/** Keeps fades inside the clip. */
+function clampFades(c: Clip): Clip {
+  const out = { ...c };
+  if (out.fadeInUs !== undefined) out.fadeInUs = Math.min(out.fadeInUs, out.duration);
+  if (out.fadeOutUs !== undefined) out.fadeOutUs = Math.min(out.fadeOutUs, out.duration);
+  return out;
+}
+
+/** Removes `shift` from the clip's head (negative extends it), moving its source in point. */
+export function trimHead(c: Clip, shift: Us): Clip {
+  const duration = c.duration - shift;
+  return clampFades({
+    ...c,
+    start: c.start + shift,
+    in: c.sourceDuration === null ? 0 : Math.round(c.in + shift * speedOf(c)),
+    duration,
+    keyframes: cropKeyframes(c.keyframes, c, shift, duration),
+  });
+}
+
+/** Sets the clip's length from its head. */
+export function trimTail(c: Clip, duration: Us): Clip {
+  return clampFades({ ...c, duration, keyframes: cropKeyframes(c.keyframes, c, 0, duration) });
+}
+
+/** Cuts a clip `cut` µs after its start. The fade-out moves to the right part; the left keeps the fade-in. */
+export function splitClip(c: Clip, cut: Us, rightId: string): [Clip, Clip] {
+  const left = trimTail(c, cut);
+  delete left.fadeOutUs;
+  const right = { ...trimHead(c, cut), id: rightId };
+  delete right.fadeInUs;
+  delete right.transitionInUs;
+  return [left, right];
+}
+
 /** Removes [start, end) from every clip on `trackId` except `exclude`, splitting where needed. */
 export function clearRange(
   clips: readonly Clip[],
@@ -70,16 +118,15 @@ export function clearRange(
       out.push(c);
       continue;
     }
-    if (c.start < start) out.push({ ...c, duration: start - c.start });
-    if (cEnd > end) {
-      const cut = end - c.start;
-      out.push({
-        ...c,
-        id: c.start < start ? newId() : c.id,
-        start: end,
-        in: c.in + cut,
-        duration: cEnd - end,
-      });
+    if (c.start < start && cEnd > end) {
+      // The range is inside the clip: keep both ends as separate clips.
+      const [left] = splitClip(c, start - c.start, c.id);
+      const [, right] = splitClip(c, end - c.start, newId());
+      out.push(left, right);
+    } else if (c.start < start) {
+      out.push(trimTail(c, start - c.start));
+    } else if (cEnd > end) {
+      out.push(trimHead(c, end - c.start));
     }
   }
   return out;
@@ -239,23 +286,26 @@ export function trimClip(tl: Timeline, id: string, edge: Edge, delta: Us): Timel
   const others = clipsOnTrack(tl, c.trackId).filter((x) => x.id !== id);
   const end = clipEnd(c);
   const still = c.sourceDuration === null;
+  const speed = speedOf(c);
 
   let next: Clip;
   if (edge === 'start') {
     const prevEnd = Math.max(0, ...others.filter((x) => clipEnd(x) <= c.start).map(clipEnd));
-    const earliest = still ? prevEnd : Math.max(prevEnd, c.start - c.in);
+    // At speed s, the source runs out s times faster.
+    const earliest = still ? prevEnd : Math.max(prevEnd, Math.ceil(c.start - c.in / speed));
     const newStart = Math.min(end - frame, Math.max(earliest, quantize(c.start + delta, tl.fps)));
-    const shift = newStart - c.start;
-    next = { ...c, start: newStart, in: still ? 0 : c.in + shift, duration: c.duration - shift };
+    next = trimHead(c, newStart - c.start);
   } else {
     const nextStart = Math.min(
       Number.POSITIVE_INFINITY,
       ...others.filter((x) => x.start >= end).map((x) => x.start),
     );
-    const sourceLimit = still ? Number.POSITIVE_INFINITY : c.start + (c.sourceDuration! - c.in);
+    const sourceLimit = still
+      ? Number.POSITIVE_INFINITY
+      : Math.floor(c.start + (c.sourceDuration! - c.in) / speed);
     const latest = Math.min(nextStart, sourceLimit);
     const newEnd = Math.max(c.start + frame, Math.min(latest, quantize(end + delta, tl.fps)));
-    next = { ...c, duration: newEnd - c.start };
+    next = trimTail(c, newEnd - c.start);
   }
   if (next.start === c.start && next.duration === c.duration) return tl;
   return { ...tl, clips: tl.clips.map((x) => (x.id === id ? next : x)) };
@@ -279,18 +329,112 @@ export function splitAt(
   const created: string[] = [];
   const clips = tl.clips.flatMap((c): Clip[] => {
     if (!targets.has(c.id)) return [c];
-    const cut = at - c.start;
-    const right: Clip = {
-      ...c,
-      id: newId(),
-      start: at,
-      in: c.sourceDuration === null ? 0 : c.in + cut,
-      duration: c.duration - cut,
-    };
+    const [left, right] = splitClip(c, at - c.start, newId());
     created.push(right.id);
-    return [{ ...c, duration: cut }, right];
+    return [left, right];
   });
   return { timeline: { ...tl, clips }, created };
+}
+
+// --- Effects --------------------------------------------------------------------
+
+/** Properties the inspector edits directly. */
+export type ClipPatch = Partial<
+  Pick<
+    Clip,
+    | 'color'
+    | 'gainDb'
+    | 'keyframes'
+    | 'fadeInUs'
+    | 'fadeOutUs'
+    | 'transitionInUs'
+    | 'title'
+    | 'name'
+  >
+>;
+
+/** Applies inspector edits to a clip, clamping each value to its valid range. */
+export function updateClip(tl: Timeline, id: string, patch: ClipPatch): Timeline {
+  const c = tl.clips.find((x) => x.id === id);
+  if (!c) return tl;
+  const next: Clip = { ...c, ...patch };
+  if (patch.gainDb !== undefined) next.gainDb = clamp(patch.gainDb, MIN_DB, MAX_DB);
+  if (patch.keyframes) {
+    next.keyframes = patch.keyframes
+      .map((k) => ({ t: clamp(Math.round(k.t), 0, c.duration), db: clamp(k.db, MIN_DB, MAX_DB) }))
+      .sort((a, b) => a.t - b.t);
+    if (next.keyframes.length === 0) delete next.keyframes;
+  }
+  if (patch.color) {
+    next.color = {
+      brightness: clamp(patch.color.brightness, 0, 2),
+      contrast: clamp(patch.color.contrast, 0, 2),
+      saturation: clamp(patch.color.saturation, 0, 2),
+    };
+    if (isNeutralColor(next.color)) delete next.color;
+  }
+  for (const key of ['fadeInUs', 'fadeOutUs', 'transitionInUs'] as const) {
+    if (patch[key] === undefined) continue;
+    const v = Math.max(0, Math.round(patch[key]!));
+    if (v === 0) delete next[key];
+    else next[key] = key === 'transitionInUs' ? v : Math.min(v, c.duration);
+  }
+  return { ...tl, clips: tl.clips.map((x) => (x.id === id ? next : x)) };
+}
+
+/**
+ * Changes a clip's speed, keeping its start and the source range it plays. The clip gets
+ * longer or shorter; if it would run into the next clip, it stops there (playing less source).
+ */
+export function setSpeed(tl: Timeline, id: string, speed: number): Timeline {
+  const c = tl.clips.find((x) => x.id === id);
+  if (!c || c.sourceDuration === null) return tl;
+  const s = Number(clamp(speed, MIN_SPEED, MAX_SPEED).toFixed(3));
+  if (s === speedOf(c)) return tl;
+  const span = c.duration * speedOf(c);
+  const nextStart = Math.min(
+    Number.POSITIVE_INFINITY,
+    ...clipsOnTrack(tl, c.trackId)
+      .filter((x) => x.id !== id && x.start >= clipEnd(c))
+      .map((x) => x.start),
+  );
+  const frame = quantize(frameDuration(tl.fps), tl.fps) || 1;
+  const wanted = Math.max(frame, floorToFrame(span / s, tl.fps));
+  const duration = Math.min(wanted, nextStart - c.start);
+  const ratio = duration / c.duration;
+  const next = clampFades({
+    ...c,
+    speed: s,
+    duration,
+    keyframes: c.keyframes?.map((k) => ({ t: Math.round(k.t * ratio), db: k.db })),
+  });
+  if (s === 1) delete next.speed;
+  return { ...tl, clips: tl.clips.map((x) => (x.id === id ? next : x)) };
+}
+
+export const TITLE_DURATION_US = 3_000_000;
+
+/** Adds a title on the top video track at `start` (overwriting what's there). */
+export function addTitle(
+  tl: Timeline,
+  start: Us,
+  newId: IdFactory = randomId,
+): { timeline: Timeline; clipId: string } {
+  const track = tracksOfKind(tl, 'video')[0];
+  if (!track) return { timeline: tl, clipId: '' };
+  const clip: Clip = {
+    id: newId(),
+    trackId: track.id,
+    mediaId: '',
+    name: 'Title',
+    kind: 'title',
+    start: Math.max(0, quantize(start, tl.fps)),
+    in: 0,
+    duration: quantize(TITLE_DURATION_US, tl.fps),
+    sourceDuration: null,
+    title: { ...DEFAULT_TITLE },
+  };
+  return { timeline: placeClips(tl, [clip], newId), clipId: clip.id };
 }
 
 export function deleteClips(tl: Timeline, ids: readonly string[]): Timeline {

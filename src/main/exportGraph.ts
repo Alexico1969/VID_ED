@@ -1,6 +1,14 @@
+import {
+  atempoChain,
+  colorFilters,
+  segments,
+  speedOf,
+  volumeExpression,
+  type Segment,
+} from '@shared/effects';
 import { PRESETS, type ExportRequest } from '@shared/export';
 import type { MediaInfo } from '@shared/media';
-import type { Clip, Timeline } from '@shared/timeline';
+import type { Timeline } from '@shared/timeline';
 
 /** Mix sample rate for export audio. */
 export const EXPORT_SAMPLE_RATE = 48_000;
@@ -16,22 +24,15 @@ export interface ExportPlan {
 const sec = (us: number) => (us / 1e6).toFixed(6);
 const timelineEnd = (tl: Timeline) => Math.max(0, ...tl.clips.map((c) => c.start + c.duration));
 
-/** Video clips in compositing order: bottom track first, then by time. */
-function videoLayers(tl: Timeline): Clip[] {
-  const order = tl.tracks
-    .filter((t) => t.kind === 'video')
-    .map((t) => t.id)
-    .reverse();
-  return order.flatMap((id) =>
-    tl.clips.filter((c) => c.trackId === id).sort((a, b) => a.start - b.start),
-  );
-}
-
 /**
  * Validates an export request against the media it uses. Throws a readable error for the
  * first problem found.
  */
-export function validateExport(req: ExportRequest, lookup: (id: string) => MediaInfo | undefined) {
+export function validateExport(
+  req: ExportRequest,
+  lookup: (id: string) => MediaInfo | undefined,
+  titlePath: (clipId: string) => string | undefined = () => undefined,
+) {
   if (!(req.presetId in PRESETS)) throw new Error(`Unknown export preset "${req.presetId}"`);
   const { width, height } = req;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 16 || height < 16) {
@@ -40,32 +41,41 @@ export function validateExport(req: ExportRequest, lookup: (id: string) => Media
   if (width % 2 || height % 2) throw new Error('Export width and height must be even');
   if (timelineEnd(req.timeline) <= 0) throw new Error('The timeline is empty');
   for (const clip of req.timeline.clips) {
-    if (!lookup(clip.mediaId)) throw new Error(`Media offline: ${clip.name}. Re-import it first.`);
+    if (clip.kind === 'title') {
+      if (!titlePath(clip.id)) throw new Error(`Title "${clip.name}" was not rendered`);
+    } else if (!lookup(clip.mediaId)) {
+      throw new Error(`Media offline: ${clip.name}. Re-import it first.`);
+    }
   }
 }
 
 /**
- * Turns a timeline into one FFmpeg invocation.
+ * Turns a timeline into one FFmpeg invocation. Works from render segments (see
+ * @shared/effects), the same description the preview plays, so both agree on crossfade
+ * handles, fades, speed and colour.
  *
- * - Every clip is its own input, seeked and trimmed at the input (`-ss`/`-t`) so only the used
- *   range is decoded and inputs don't hold each other back.
- * - Video: each clip is fitted inside the frame (letterboxed, like the preview), resampled to the
- *   sequence rate, shifted to its timeline position and overlaid onto a black base, bottom track
- *   first. Gaps stay black.
- * - Audio: every clip with sound is resampled to 48 kHz stereo, delayed sample-accurately to its
- *   start and mixed (without level normalisation) over silence that spans the whole timeline.
+ * - Every segment is its own input, seeked and trimmed at the input (`-ss`/`-t`) so only the
+ *   used range is decoded and inputs don't hold each other back. Titles are PNGs rendered by
+ *   the app at sequence size.
+ * - Video: speed via setpts, resampled to the sequence rate, fitted inside the frame
+ *   (letterboxed), colour-corrected in RGB with the preview's CSS-filter maths, faded through
+ *   alpha, and overlaid onto a black base: bottom track first, later segments over earlier.
+ * - Audio: speed via atempo (pitch kept, like the preview), the volume envelope, linear fades,
+ *   a sample-accurate delay to the segment start, mixed without normalisation over silence.
  */
 export function buildExport(
   req: ExportRequest,
   lookup: (id: string) => MediaInfo | undefined,
   graphPath: string,
   outPath: string,
+  titlePath: (clipId: string) => string | undefined = () => undefined,
 ): ExportPlan {
-  validateExport(req, lookup);
+  validateExport(req, lookup, titlePath);
   const { timeline: tl, width: W, height: H } = req;
   const preset = PRESETS[req.presetId];
   const durationUs = timelineEnd(tl);
   const rate = `${tl.fps.num}/${tl.fps.den}`;
+  const segs = segments(tl);
 
   const inputs: string[] = [];
   const chains: string[] = [];
@@ -78,56 +88,100 @@ export function buildExport(
     `anullsrc=r=${EXPORT_SAMPLE_RATE}:cl=stereo,atrim=duration=${sec(durationUs)}[silence]`,
   );
 
-  // One input per clip use; remember which input carries which clip.
+  // One input per segment; its video and audio share it.
   const inputOf = new Map<string, number>();
-  const addInput = (clip: Clip, info: MediaInfo) => {
-    if (inputOf.has(clip.id)) return inputOf.get(clip.id)!;
-    if (clip.kind === 'image') {
-      inputs.push('-loop', '1', '-framerate', rate, '-t', sec(clip.duration), '-i', info.path);
+  const addInput = (seg: Segment) => {
+    const { clip } = seg;
+    const existing = inputOf.get(clip.id);
+    if (existing !== undefined) return existing;
+    const dur = seg.end - seg.start;
+    if (clip.kind === 'title') {
+      inputs.push('-loop', '1', '-framerate', rate, '-t', sec(dur), '-i', titlePath(clip.id)!);
+    } else if (clip.kind === 'image') {
+      inputs.push(
+        '-loop',
+        '1',
+        '-framerate',
+        rate,
+        '-t',
+        sec(dur),
+        '-i',
+        lookup(clip.mediaId)!.path,
+      );
     } else {
-      inputs.push('-ss', sec(clip.in), '-t', sec(clip.duration), '-i', info.path);
+      const span = dur * speedOf(clip);
+      inputs.push('-ss', sec(seg.srcStart), '-t', sec(span), '-i', lookup(clip.mediaId)!.path);
     }
     inputOf.set(clip.id, index);
     return index++;
   };
 
+  // --- Video ---
+  const videoTracks = tl.tracks
+    .filter((t) => t.kind === 'video')
+    .map((t) => t.id)
+    .reverse();
+  const layers = videoTracks.flatMap((id) => segs.filter((s) => s.clip.trackId === id));
   let last = 'base';
-  videoLayers(tl).forEach((clip, n) => {
-    const info = lookup(clip.mediaId)!;
-    if (!info.video) return;
-    const i = addInput(clip, info);
-    chains.push(
-      [
-        `[${i}:v:0]trim=duration=${sec(clip.duration)}`,
-        'setpts=PTS-STARTPTS',
-        `fps=${rate}`,
-        `scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
-        'setsar=1',
-        `setpts=PTS+${sec(clip.start)}/TB`,
-      ].join(',') + `[v${n}]`,
-    );
+  layers.forEach((seg, n) => {
+    const { clip } = seg;
+    if (clip.kind !== 'title' && !lookup(clip.mediaId)?.video) return;
+    const i = addInput(seg);
+    const dur = seg.end - seg.start;
+    const speed = speedOf(clip);
+    const steps = [
+      `[${i}:v:0]trim=duration=${sec(dur * (clip.kind === 'video' ? speed : 1))}`,
+      clip.kind === 'video' && speed !== 1
+        ? `setpts=(PTS-STARTPTS)/${speed.toFixed(6)}`
+        : 'setpts=PTS-STARTPTS',
+      `fps=${rate}`,
+      `scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+      'setsar=1',
+      ...colorFilters(clip.color).map((f) => (f === 'format=gbrp' ? 'format=rgba' : f)),
+    ];
+    if (seg.videoIn > 0 || seg.videoOut > 0) {
+      steps.push('format=yuva420p');
+      if (seg.videoIn > 0) steps.push(`fade=t=in:st=0:d=${sec(seg.videoIn)}:alpha=1`);
+      if (seg.videoOut > 0) {
+        steps.push(`fade=t=out:st=${sec(dur - seg.videoOut)}:d=${sec(seg.videoOut)}:alpha=1`);
+      }
+    }
+    steps.push(`setpts=PTS+${sec(seg.start)}/TB`);
+    chains.push(steps.join(',') + `[v${n}]`);
     chains.push(`[${last}][v${n}]overlay=x=(W-w)/2:y=(H-h)/2:eof_action=pass[o${n}]`);
     last = `o${n}`;
   });
   chains.push(`[${last}]null[vout]`);
 
+  // --- Audio ---
   const audioLabels: string[] = [];
-  [...tl.clips]
+  [...segs]
     .sort((a, b) => a.start - b.start)
-    .forEach((clip, n) => {
-      const info = lookup(clip.mediaId)!;
-      if (!info.audio || clip.kind === 'image') return;
-      const i = addInput(clip, info);
-      const delay = Math.round((clip.start / 1e6) * EXPORT_SAMPLE_RATE);
-      chains.push(
-        [
-          `[${i}:a:0]atrim=duration=${sec(clip.duration)}`,
-          'asetpts=PTS-STARTPTS',
-          `aresample=${EXPORT_SAMPLE_RATE}`,
-          'aformat=sample_fmts=fltp:channel_layouts=stereo',
-          `adelay=delays=${delay}S:all=1`,
-        ].join(',') + `[a${n}]`,
-      );
+    .forEach((seg, n) => {
+      const { clip } = seg;
+      if (clip.kind === 'image' || clip.kind === 'title' || !lookup(clip.mediaId)?.audio) return;
+      const i = addInput(seg);
+      const dur = seg.end - seg.start;
+      const speed = speedOf(clip);
+      const steps = [
+        `[${i}:a:0]atrim=duration=${sec(dur * speed)}`,
+        'asetpts=PTS-STARTPTS',
+        ...(speed !== 1 ? atempoChain(speed).map((f) => `atempo=${f}`) : []),
+        `aresample=${EXPORT_SAMPLE_RATE}`,
+        'aformat=sample_fmts=fltp:channel_layouts=stereo',
+      ];
+      if ((clip.keyframes?.length ?? 0) > 0 || (clip.gainDb ?? 0) !== 0) {
+        // Small frames so the per-frame volume expression moves in ~5 ms steps.
+        steps.push('asetnsamples=n=256');
+        steps.push(`volume=eval=frame:volume='${volumeExpression(clip, seg.start - clip.start)}'`);
+      }
+      if (seg.audioIn > 0) steps.push(`afade=t=in:st=0:d=${sec(seg.audioIn)}`);
+      if (seg.audioOut > 0) {
+        steps.push(`afade=t=out:st=${sec(dur - seg.audioOut)}:d=${sec(seg.audioOut)}`);
+      }
+      const delay = Math.round((seg.start / 1e6) * EXPORT_SAMPLE_RATE);
+      steps.push(`adelay=delays=${delay}S:all=1`);
+      chains.push(steps.join(',') + `[a${n}]`);
       audioLabels.push(`[a${n}]`);
     });
   chains.push(

@@ -71,6 +71,8 @@ export interface ExportRequest {
   height: number;
   /** Absolute path of the file to write. */
   outputPath: string;
+  /** Title clips rendered by the app at sequence size: clip id → PNG bytes. */
+  titles?: Record<string, Uint8Array>;
 }
 
 export interface ExportProgress {

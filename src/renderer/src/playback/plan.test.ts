@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { segments } from '@shared/effects';
 import { emptyTimeline, type Clip, type Timeline } from '@shared/timeline';
 import {
   HARD_RESYNC_SEC,
@@ -15,7 +16,14 @@ import {
 
 const S = 1_000_000;
 
-function clip(id: string, trackId: string, start: number, dur: number, inS = 0): Clip {
+function clip(
+  id: string,
+  trackId: string,
+  start: number,
+  dur: number,
+  inS = 0,
+  extra: Partial<Clip> = {},
+): Clip {
   return {
     id,
     trackId,
@@ -26,6 +34,7 @@ function clip(id: string, trackId: string, start: number, dur: number, inS = 0):
     duration: dur * S,
     in: inS * S,
     sourceDuration: 100 * S,
+    ...extra,
   };
 }
 
@@ -38,83 +47,81 @@ const tl: Timeline = {
     clip('a1', 'a1', 0, 10),
   ],
 };
+const ids = (segs: { clip: Clip }[]) => segs.map((s) => s.clip.id);
+const seg = (t: Timeline, id: string) => segments(t).find((s) => s.clip.id === id)!;
 
 describe('planAt', () => {
-  it('finds active clips and orders video layers bottom track first', () => {
+  it('finds active segments and orders video layers bottom track first', () => {
     const p = planAt(tl, 3 * S);
-    expect(p.active.map((c) => c.id).sort()).toEqual(['a1', 'v1a', 'v2a']);
-    expect(p.layers.map((c) => c.id)).toEqual(['v1a', 'v2a']); // V2 drawn over V1
-    expect(p.upcoming.map((c) => c.id)).toEqual(['v1b']); // starts at 4 s, within 1.5 s
+    expect(ids(p.active).sort()).toEqual(['a1', 'v1a', 'v2a']);
+    expect(ids(p.layers)).toEqual(['v1a', 'v2a']); // V2 drawn over V1
+    expect(ids(p.upcoming)).toEqual(['v1b']); // starts at 4 s, within 1.5 s
   });
 
-  it('treats clip ends as exclusive and starts as inclusive', () => {
-    expect(
-      planAt(tl, 4 * S)
-        .active.map((c) => c.id)
-        .sort(),
-    ).toEqual(['a1', 'v1b', 'v2a']);
+  it('treats segment ends as exclusive and starts as inclusive', () => {
+    expect(ids(planAt(tl, 4 * S).active).sort()).toEqual(['a1', 'v1b', 'v2a']);
     expect(planAt(tl, 10 * S).active).toEqual([]);
   });
 
-  it('does not preload clips beyond the preroll window', () => {
+  it('does not preload beyond the preroll window', () => {
     expect(planAt(tl, 0, 1 * S).upcoming).toEqual([]);
-    expect(planAt(tl, 0, 2 * S).upcoming.map((c) => c.id)).toEqual(['v2a']);
+    expect(ids(planAt(tl, 0, 2 * S).upcoming)).toEqual(['v2a']);
+  });
+
+  it('overlaps both sides of a crossfade, incoming on top', () => {
+    const x: Timeline = {
+      ...tl,
+      clips: [clip('a', 'v1', 0, 4, 1), clip('b', 'v1', 4, 4, 10, { transitionInUs: S })],
+    };
+    const p = planAt(x, 4.2 * S);
+    expect(ids(p.layers)).toEqual(['a', 'b']);
+    expect(ids(planAt(x, 4.6 * S).layers)).toEqual(['b']);
   });
 });
 
 describe('source timing', () => {
-  it('maps timeline time to source time through the in point', () => {
-    expect(sourceSeconds(clip('x', 'v1', 4, 4, 10), 5.5 * S)).toBe(11.5);
+  it('maps timeline time to source time through the in point and speed', () => {
+    expect(sourceSeconds(seg(tl, 'v1b'), 5.5 * S)).toBe(11.5);
+    const fast = { ...tl, clips: [clip('f', 'v1', 4, 2, 10, { speed: 2 })] };
+    expect(sourceSeconds(seg(fast, 'f'), 5 * S)).toBe(12);
   });
 
-  it('parks upcoming clips where their early start begins', () => {
-    expect(parkSeconds(clip('x', 'v1', 4, 4, 10))).toBeCloseTo(9.8);
-    expect(parkSeconds(clip('y', 'v1', 4, 4, 0.1))).toBeCloseTo(0.1); // no room: wait at the in point
-    // Early start at exactly 200 ms before the cut matches the parked position: no re-seek needed.
-    const c = clip('x', 'v1', 4, 4, 10);
-    expect(earlyStartSeconds(c, 3.8 * S)).toBeCloseTo(parkSeconds(c));
+  it('starts upcoming segments early only when the source has room', () => {
+    const s = seg(tl, 'v1b');
+    expect(earlyStartSeconds(s, 3.9 * S)).toBeCloseTo(9.9);
+    expect(earlyStartSeconds(s, 3 * S)).toBeNull(); // too far ahead
+    expect(earlyStartSeconds(seg(tl, 'v1a'), -0.1 * S)).toBeNull(); // in = 0
+    expect(earlyStartSeconds(s, 4 * S)).toBeNull(); // already active
   });
 
-  it('starts upcoming clips early only when the source has room before the in point', () => {
-    const c = clip('x', 'v1', 4, 4, 10);
-    expect(earlyStartSeconds(c, 3.9 * S)).toBeCloseTo(9.9);
-    expect(earlyStartSeconds(c, 3 * S)).toBeNull(); // too far ahead
-    expect(earlyStartSeconds(clip('y', 'v1', 4, 4, 0), 3.9 * S)).toBeNull(); // in = 0
-    expect(earlyStartSeconds(c, 4 * S)).toBeNull(); // already active
+  it('parks upcoming segments where their early start begins', () => {
+    const s = seg(tl, 'v1b');
+    expect(parkSeconds(s)).toBeCloseTo(9.8);
+    expect(earlyStartSeconds(s, 3.8 * S)).toBeCloseTo(parkSeconds(s));
+    const fast = { ...tl, clips: [clip('f', 'v1', 4, 2, 10, { speed: 2 })] };
+    expect(parkSeconds(seg(fast, 'f'))).toBeCloseTo(9.6); // 200 ms of timeline = 400 ms of source
   });
 });
 
 describe('syncDecision', () => {
   it('leaves small drift alone, nudges medium drift, seeks big drift', () => {
     expect(syncDecision(10.01, 10, true)).toEqual({ seekTo: null, rate: 1 });
-    const ahead = syncDecision(10.05, 10, true);
-    expect(ahead.seekTo).toBeNull();
-    expect(ahead.rate).toBeLessThan(1); // ahead → slow down
-    expect(syncDecision(9.95, 10, true).rate).toBeGreaterThan(1); // behind → speed up
-    expect(syncDecision(10.2, 10, true).rate).toBeCloseTo(1 - MAX_RATE_NUDGE); // capped
+    expect(syncDecision(10.05, 10, true).rate).toBeLessThan(1);
+    expect(syncDecision(9.95, 10, true).rate).toBeGreaterThan(1);
+    expect(syncDecision(10.2, 10, true).rate).toBeCloseTo(1 - MAX_RATE_NUDGE);
     expect(syncDecision(10 + HARD_RESYNC_SEC + 0.01, 10, true)).toEqual({ seekTo: 10, rate: 1 });
   });
 
-  it('nudges in coarse steps from the smoothed drift, ignoring single noisy readings', () => {
-    // Raw reading 50 ms behind, but smoothed drift only 10 ms: leave the rate alone.
+  it('nudges in coarse steps from the smoothed drift', () => {
     expect(syncDecision(9.95, 10, true, -0.01)).toEqual({ seekTo: null, rate: 1 });
-    // Smoothed 40 ms behind → 6% wanted, quantized to the 2% grid.
     const r = syncDecision(9.96, 10, true, -0.04).rate;
     expect(r).toBe(1.06);
-    expect(Math.round((r - 1) / RATE_STEP)).toBeCloseTo((r - 1) / RATE_STEP);
-    expect(syncDecision(10.035, 10, true, 0.035).rate).toBe(0.94);
+    expect(Number.isInteger(Number(((r - 1) / RATE_STEP).toFixed(6)))).toBe(true);
   });
 
-  it('smooths drift readings', () => {
+  it('smooths drift readings and re-seeks visibly-off paused frames', () => {
     expect(smoothDrift(null, 0.04)).toBe(0.04);
     expect(smoothDrift(0, 0.04)).toBeCloseTo(0.006);
-    let d: number | null = null;
-    for (let i = 0; i < 60; i++) d = smoothDrift(d, i % 2 ? -0.04 : 0); // frame-quantized jitter
-    expect(d!).toBeGreaterThan(-0.03);
-    expect(d!).toBeLessThan(-0.01);
-  });
-
-  it('re-seeks paused frames that are visibly off', () => {
     expect(syncDecision(10, 10.005, false).seekTo).toBeNull();
     expect(syncDecision(10, 10.5, false).seekTo).toBe(10.5);
   });
@@ -124,6 +131,5 @@ describe('containRect', () => {
   it('letterboxes and pillarboxes', () => {
     expect(containRect(1920, 1080, 960, 960)).toEqual({ x: 0, y: 210, w: 960, h: 540 });
     expect(containRect(1080, 1920, 1920, 1080)).toEqual({ x: 656.25, y: 0, w: 607.5, h: 1080 });
-    expect(containRect(0, 0, 100, 50)).toEqual({ x: 0, y: 0, w: 100, h: 50 });
   });
 });

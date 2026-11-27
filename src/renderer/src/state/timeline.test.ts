@@ -134,3 +134,27 @@ describe('timeline store', () => {
     expect(store.getState().past).toHaveLength(HISTORY_LIMIT);
   });
 });
+
+describe('coalesced edits', () => {
+  it('turns a slider drag into one undo step', () => {
+    const store = setup();
+    store.getState().appendMedia(info('a', 'video', 4));
+    const before = store.getState().past.length;
+    for (const db of [-1, -2, -3, -4]) store.getState().updateClip('c1', { gainDb: db }, 'c1:gain');
+    expect(store.getState().timeline.clips[0]!.gainDb).toBe(-4);
+    expect(store.getState().past.length).toBe(before + 1);
+    store.getState().undo();
+    expect(store.getState().timeline.clips[0]!.gainDb).toBeUndefined();
+    // A different control starts a new step.
+    store.getState().updateClip('c1', { gainDb: -5 }, 'c1:gain');
+    store.getState().updateClip('c1', { fadeInUs: 1000 }, 'c1:fade');
+    expect(store.getState().past.length).toBe(before + 2);
+  });
+
+  it('adds titles and selects them', () => {
+    const store = setup();
+    store.getState().addTitle();
+    expect(store.getState().timeline.clips[0]).toMatchObject({ kind: 'title', trackId: 'v2' });
+    expect(store.getState().selection).toEqual([store.getState().timeline.clips[0]!.id]);
+  });
+});

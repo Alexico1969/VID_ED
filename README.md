@@ -72,6 +72,24 @@ locked to a shared clock that follows the playing audio. Files the preview can't
 the thumbnails. If an original unexpectedly fails to decode, a proxy is made for it too. Export
 (phase 5) always uses the originals.
 
+## Clip effects
+
+Select one clip on the timeline to edit it in the **Clip** inspector (right panel):
+
+| Effect    | Notes                                                                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speed     | 25–400 %. Keeps the clip's start and source range; stops at the next clip. Pitch is kept.                                                                       |
+| Colour    | Brightness, contrast, saturation (0–200 %). Double-click a slider to reset.                                                                                     |
+| Fades     | Fade in/out from black and silence.                                                                                                                             |
+| Crossfade | Dissolve from the clip that ends where this one starts, centred on the cut. It needs media beyond the cut on both sides and is shortened if there isn't enough. |
+| Volume    | Gain −60 to +12 dB, or keyframes (added at the playhead) interpolated in dB.                                                                                    |
+| Titles    | **+ Title** (or T) adds one at the playhead on the top video track: text, size, colour, position, bold, background box.                                         |
+
+Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
+in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
+see is what you export. Slider drags undo as a single step. Projects with effects are saved in
+format 2; older builds refuse them rather than dropping the effects.
+
 ## Projects
 
 | Key              | Action          |

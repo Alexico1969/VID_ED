@@ -12,20 +12,66 @@ export interface Track {
   name: string;
 }
 
+/** Media clips, plus titles (generated text with no source file). */
+export type ClipKind = MediaKind | 'title';
+
+/** Colour adjustments as multipliers (1 = unchanged), applied brightness → contrast → saturation. */
+export interface ClipColor {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+}
+
+/** A point on a clip's volume envelope; `t` is relative to the clip's start on the timeline. */
+export interface VolumeKeyframe {
+  t: Us;
+  db: number;
+}
+
+export type TitlePosition = 'center' | 'lower-third' | 'top';
+
+export interface TitleStyle {
+  text: string;
+  /** Text height as a fraction of the frame height. */
+  size: number;
+  /** "#rrggbb". */
+  color: string;
+  position: TitlePosition;
+  bold: boolean;
+  /** Draw a translucent box behind the text. */
+  background: boolean;
+}
+
 export interface Clip {
   id: string;
   trackId: string;
+  /** Source media id; empty for titles. */
   mediaId: string;
   /** Copied from the media so the timeline is self-contained. */
   name: string;
-  kind: MediaKind;
+  kind: ClipKind;
   /** Position on the timeline. */
   start: Us;
   /** Offset into the source where the clip begins. */
   in: Us;
   duration: Us;
-  /** Source length, limiting how far the clip can be extended; null for stills (unlimited). */
+  /** Source length, limiting how far the clip can be extended; null for stills/titles (unlimited). */
   sourceDuration: Us | null;
+
+  // Effects (all optional; absent = neutral).
+  /** Playback speed, 0.25–4. The clip plays `duration × speed` of source. */
+  speed?: number;
+  color?: ClipColor;
+  /** Constant gain in dB, used when there are no keyframes. */
+  gainDb?: number;
+  /** Volume envelope; replaces `gainDb` when present. */
+  keyframes?: VolumeKeyframe[];
+  /** Fade from black/silence at the start, and to it at the end. */
+  fadeInUs?: Us;
+  fadeOutUs?: Us;
+  /** Crossfade from the clip that ends where this one starts (same track), centred on the cut. */
+  transitionInUs?: Us;
+  title?: TitleStyle;
 }
 
 export interface Timeline {
@@ -42,7 +88,7 @@ export interface Timeline {
 export const DEFAULT_FPS: Rational = { num: 30, den: 1 };
 export const DEFAULT_SIZE = { width: 1920, height: 1080 } as const;
 
-export function trackKindFor(kind: MediaKind): TrackKind {
+export function trackKindFor(kind: ClipKind): TrackKind {
   return kind === 'audio' ? 'audio' : 'video';
 }
 
