@@ -72,6 +72,21 @@ locked to a shared clock that follows the playing audio. Files the preview can't
 the thumbnails. If an original unexpectedly fails to decode, a proxy is made for it too. Export
 (phase 5) always uses the originals.
 
+## Export
+
+**Export…** in the top bar (or Ctrl+M) renders the timeline from the original files:
+
+| Format              | Use                                                  |
+| ------------------- | ---------------------------------------------------- |
+| H.264 (MP4)         | Plays everywhere; CRF 18, AAC 320 kb/s               |
+| H.265 / HEVC (MP4)  | About half the size; slower; tagged `hvc1` for Apple |
+| ProRes 422 HQ (MOV) | 10-bit master for further editing; PCM audio         |
+
+Output is the sequence size or a smaller standard size (never upscaled), at the sequence
+frame rate. Clips are letterboxed like the preview, gaps are black and silent, and audio is
+mixed at 48 kHz without level normalisation. Exports write to `<name>.part` and are renamed
+when finished; cancelling removes the partial file.
+
 ## Layout
 
 ```

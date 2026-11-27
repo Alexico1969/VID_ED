@@ -1,7 +1,9 @@
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
+import { PRESETS, type ExportRequest, type PresetId } from '@shared/export';
 import { IpcChannels, type ProxyProgress } from '@shared/ipc';
 import { MEDIA_EXTENSIONS } from '@shared/media';
+import { Exporter } from './exporter';
 import { detectFfmpeg } from './ffmpeg';
 import { MediaService, type Tools } from './media';
 import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
@@ -99,8 +101,62 @@ function registerIpc(media: MediaService): void {
   ipcMain.handle(IpcChannels.ensureProxy, (_e, id: string) => media.ensureProxy(id));
 }
 
+function registerExportIpc(exporter: Exporter): void {
+  /** Paths written by finished exports; only these can be revealed. */
+  const finished = new Set<string>();
+
+  ipcMain.handle(
+    IpcChannels.chooseExportPath,
+    async (event, suggestedName: string, presetId: PresetId) => {
+      const preset = PRESETS[presetId];
+      if (!preset) throw new Error(`Unknown export preset "${presetId}"`);
+      const safeName = String(suggestedName).replace(/[\\/:*?"<>|]+/g, '_') || 'Export';
+      const options: Electron.SaveDialogOptions = {
+        title: 'Export timeline',
+        defaultPath: join(app.getPath('videos'), `${safeName}.${preset.extension}`),
+        filters: [{ name: preset.label, extensions: [preset.extension] }],
+      };
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const result = win
+        ? await dialog.showSaveDialog(win, options)
+        : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return null;
+      // Make sure the extension matches the container we're about to write.
+      const path = result.filePath;
+      return extname(path).toLowerCase() === `.${preset.extension}`
+        ? path
+        : `${path}.${preset.extension}`;
+    },
+  );
+
+  ipcMain.handle(IpcChannels.startExport, async (event, request: ExportRequest) => {
+    let last = 0;
+    const path = await exporter.run(request, (progress) => {
+      const now = Date.now();
+      if (progress > 0 && progress < 1 && now - last < 100) return;
+      last = now;
+      if (!event.sender.isDestroyed()) event.sender.send(IpcChannels.exportProgress, progress);
+    });
+    finished.add(path);
+    return path;
+  });
+
+  ipcMain.handle(IpcChannels.cancelExport, () => exporter.cancel());
+
+  ipcMain.handle(IpcChannels.revealExport, (_e, path: string) => {
+    if (finished.has(path)) shell.showItemInFolder(path);
+  });
+}
+
 void app.whenReady().then(() => {
-  const media = new MediaService(join(app.getPath('userData'), 'media-cache'), toolsResolver());
+  const getTools = toolsResolver();
+  const media = new MediaService(join(app.getPath('userData'), 'media-cache'), getTools);
+  const exporter = new Exporter(
+    async () => (await getTools()).ffmpeg,
+    (id) => media.get(id),
+  );
+  app.on('before-quit', () => exporter.cancel());
+  registerExportIpc(exporter);
   // Throttle progress to ~10 updates/s per proxy; always send start and finish.
   const lastSent = new Map<string, number>();
   media.onProxyProgress = (id, progress) => {

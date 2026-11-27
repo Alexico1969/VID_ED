@@ -1,0 +1,72 @@
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { PRESETS, type ExportRequest } from '@shared/export';
+import type { MediaInfo } from '@shared/media';
+import { buildExport } from './exportGraph';
+import { runProcess } from './process';
+import { ProgressParser } from './proxy';
+
+export class ExportCancelled extends Error {
+  constructor() {
+    super('Export cancelled');
+    this.name = 'ExportCancelled';
+  }
+}
+
+/** Runs one export at a time; writes to `<output>.part` and renames on success. */
+export class Exporter {
+  private running: AbortController | null = null;
+
+  constructor(
+    private readonly getFfmpeg: () => Promise<string>,
+    private readonly lookup: (id: string) => MediaInfo | undefined,
+  ) {}
+
+  get busy(): boolean {
+    return this.running !== null;
+  }
+
+  async run(req: ExportRequest, onProgress: (fraction: number) => void): Promise<string> {
+    if (this.running) throw new Error('An export is already running');
+    if (typeof req.outputPath !== 'string' || !isAbsolute(req.outputPath)) {
+      throw new Error('Choose where to save the export');
+    }
+    const preset = PRESETS[req.presetId];
+    if (!preset) throw new Error(`Unknown export preset "${req.presetId}"`);
+
+    const controller = new AbortController();
+    this.running = controller;
+    const work = await mkdtemp(join(tmpdir(), 'videoed-export-'));
+    const graphPath = join(work, 'graph.txt');
+    const partPath = `${req.outputPath}.part`;
+    try {
+      const plan = buildExport(req, this.lookup, graphPath, partPath);
+      await writeFile(graphPath, plan.graph, 'utf8');
+      const ffmpeg = await this.getFfmpeg();
+      const parser = new ProgressParser(plan.durationUs, onProgress);
+      onProgress(0);
+      await runProcess(ffmpeg, plan.args, {
+        onStdout: (c) => parser.push(c),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) throw new ExportCancelled();
+      await rename(partPath, req.outputPath);
+      onProgress(1);
+      return req.outputPath;
+    } catch (err) {
+      // Windows can hold the handle a moment after FFmpeg exits.
+      await rm(partPath, { force: true, maxRetries: 5, retryDelay: 100 });
+      if (controller.signal.aborted) throw new ExportCancelled();
+      throw err;
+    } finally {
+      this.running = null;
+      await rm(work, { recursive: true, force: true });
+    }
+  }
+
+  /** Stops the running export (its partial file is deleted). */
+  cancel(): void {
+    this.running?.abort();
+  }
+}

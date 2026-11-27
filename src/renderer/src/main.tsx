@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { useExportStore } from './state/export';
 import { useMediaStore } from './state/media';
 import { usePlaybackStore } from './state/playback';
 import { useTimelineStore } from './state/timeline';
@@ -19,6 +20,7 @@ if (import.meta.env.DEV) {
     useTimelineStore,
     usePlaybackStore,
     useUiStore,
+    useExportStore,
   };
 }
 

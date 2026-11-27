@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import type { ExportRequest } from '@shared/export';
+import type { MediaInfo } from '@shared/media';
+import { emptyTimeline, type Clip } from '@shared/timeline';
+import { buildExport, EXPORT_SAMPLE_RATE } from './exportGraph';
+
+const S = 1_000_000;
+
+const media: Record<string, Partial<MediaInfo>> = {
+  vid: { path: 'C:\\v.mp4', video: {} as MediaInfo['video'], audio: {} as MediaInfo['audio'] },
+  mute: { path: 'C:\\mute.mp4', video: {} as MediaInfo['video'], audio: null },
+  wav: { path: 'C:\\a.wav', video: null, audio: {} as MediaInfo['audio'] },
+  png: { path: 'C:\\p.png', video: {} as MediaInfo['video'], audio: null },
+};
+const lookup = (id: string) => media[id] as MediaInfo | undefined;
+
+function clip(
+  id: string,
+  mediaId: string,
+  trackId: string,
+  start: number,
+  dur: number,
+  inS = 0,
+): Clip {
+  return {
+    id,
+    trackId,
+    mediaId,
+    name: id,
+    kind: mediaId === 'png' ? 'image' : mediaId === 'wav' ? 'audio' : 'video',
+    start: start * S,
+    duration: dur * S,
+    in: inS * S,
+    sourceDuration: mediaId === 'png' ? null : 10 * S,
+  };
+}
+
+function request(clips: Clip[], over: Partial<ExportRequest> = {}): ExportRequest {
+  return {
+    timeline: { ...emptyTimeline(), fps: { num: 30000, den: 1001 }, clips },
+    presetId: 'h264',
+    width: 1920,
+    height: 1080,
+    outputPath: 'C:\\out.mp4',
+    ...over,
+  };
+}
+
+const build = (req: ExportRequest) => buildExport(req, lookup, 'G:\\graph.txt', 'C:\\out.mp4.part');
+
+describe('buildExport', () => {
+  const clips = [
+    clip('top', 'png', 'v2', 1, 2),
+    clip('a', 'vid', 'v1', 0, 2, 5),
+    clip('b', 'mute', 'v1', 2, 1.5),
+    clip('voice', 'wav', 'a1', 0.5, 3),
+  ];
+  const plan = build(request(clips));
+
+  it('opens each clip as its own trimmed input', () => {
+    const s = plan.args.join(' ');
+    expect(s).toContain('-ss 5.000000 -t 2.000000 -i C:\\v.mp4');
+    expect(s).toContain('-ss 0.000000 -t 1.500000 -i C:\\mute.mp4');
+    expect(s).toContain('-loop 1 -framerate 30000/1001 -t 2.000000 -i C:\\p.png');
+    expect(s).toContain('-ss 0.000000 -t 3.000000 -i C:\\a.wav');
+    expect(plan.args.filter((a) => a === '-i')).toHaveLength(4);
+  });
+
+  it('composites V1 before V2 onto a black base of the export size and rate', () => {
+    expect(plan.graph).toContain('color=c=black:s=1920x1080:r=30000/1001:d=3.500000');
+    const order = [...plan.graph.matchAll(/\[(\d+):v:0\]/g)].map((m) => Number(m[1]));
+    // Inputs: 0 = a (V1), 1 = b (V1), 2 = top (V2) — V1 layers come first.
+    expect(order).toEqual([0, 1, 2]);
+    expect(plan.graph).toContain('setpts=PTS+1.000000/TB'); // top starts at 1 s
+    expect(plan.graph).toContain('overlay=x=(W-w)/2:y=(H-h)/2:eof_action=pass');
+    expect(plan.graph).toMatch(/\[o2\]null\[vout\]/);
+  });
+
+  it('mixes audio from video clips and audio clips, delayed sample-accurately', () => {
+    expect(plan.graph).toContain('[0:a:0]'); // a.mp4's own sound
+    expect(plan.graph).not.toContain('[1:a:0]'); // mute.mp4 has none
+    expect(plan.graph).toContain(`adelay=delays=${0.5 * EXPORT_SAMPLE_RATE}S:all=1`);
+    expect(plan.graph).toContain('amix=inputs=3:duration=first:normalize=0');
+    expect(plan.graph).toContain('anullsrc=r=48000:cl=stereo,atrim=duration=3.500000');
+  });
+
+  it('applies the preset and writes through the filter-graph file', () => {
+    const s = plan.args.join(' ');
+    expect(s).toContain('-/filter_complex G:\\graph.txt');
+    expect(s).toContain('-map [vout] -map [aout]');
+    expect(s).toContain('-c:v libx264');
+    expect(s).toContain('-t 3.500000 -f mp4');
+    expect(plan.args.at(-1)).toBe('C:\\out.mp4.part');
+    expect(plan.durationUs).toBe(3.5 * S);
+
+    const prores = build(request(clips, { presetId: 'prores' })).args.join(' ');
+    expect(prores).toContain('-c:v prores_ks');
+    expect(prores).toContain('-c:a pcm_s16le');
+    expect(prores).toContain('-f mov');
+  });
+
+  it('still produces silence for a video-only timeline', () => {
+    const p = build(request([clip('b', 'mute', 'v1', 0, 1)]));
+    expect(p.graph).toContain('[silence]amix=inputs=1');
+  });
+
+  it('rejects bad requests with readable errors', () => {
+    expect(() => build(request([]))).toThrow('The timeline is empty');
+    expect(() => build(request(clips, { width: 1921 }))).toThrow(/even/);
+    expect(() => build(request(clips, { width: 8, height: 8 }))).toThrow(/16×16/);
+    expect(() => build(request([clip('x', 'missing', 'v1', 0, 1)]))).toThrow('Media offline: x');
+    expect(() => build(request(clips, { presetId: 'gif' as never }))).toThrow(
+      /Unknown export preset/,
+    );
+  });
+});

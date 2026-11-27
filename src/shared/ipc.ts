@@ -1,3 +1,4 @@
+import type { ExportRequest, PresetId } from './export';
 import type { MediaInfo, Waveform } from './media';
 
 /** IPC channel names shared by main, preload and renderer. */
@@ -10,6 +11,12 @@ export const IpcChannels = {
   ensureProxy: 'media:ensure-proxy',
   /** main → renderer event: { id, progress } while a proxy encodes. */
   proxyProgress: 'media:proxy-progress',
+  chooseExportPath: 'export:choose-path',
+  startExport: 'export:start',
+  cancelExport: 'export:cancel',
+  /** main → renderer event: { progress } while exporting. */
+  exportProgress: 'export:progress',
+  revealExport: 'export:reveal',
 } as const;
 
 export interface ProxyProgress {
@@ -47,6 +54,18 @@ export interface VideoEdApi {
   ensureProxy(id: string): Promise<void>;
   /** Subscribes to proxy encode progress; returns an unsubscribe function. */
   onProxyProgress(listener: (p: ProxyProgress) => void): () => void;
+  /** Save dialog for an export; resolves to the chosen path, or null if cancelled. */
+  chooseExportPath(suggestedName: string, presetId: PresetId): Promise<string | null>;
+  /**
+   * Renders the timeline to a file; resolves with the written path. Rejects with
+   * "Export cancelled" when cancelled, or FFmpeg's error.
+   */
+  startExport(request: ExportRequest): Promise<string>;
+  cancelExport(): Promise<void>;
+  /** Subscribes to export progress (0–1); returns an unsubscribe function. */
+  onExportProgress(listener: (progress: number) => void): () => void;
+  /** Shows a finished export in Explorer/Finder. */
+  revealExport(path: string): Promise<void>;
   /** Absolute path of a File from a drag-and-drop event ("" if it has none). */
   getPathForFile(file: File): string;
 }

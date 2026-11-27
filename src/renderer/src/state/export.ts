@@ -1,0 +1,108 @@
+import { create } from 'zustand';
+import { sizeOptions, type PresetId } from '@shared/export';
+import { errorMessage } from '../lib/format';
+import { usePlaybackStore } from './playback';
+import { useTimelineStore } from './timeline';
+
+export type ExportStatus = 'idle' | 'choosing' | 'running' | 'done' | 'error' | 'cancelled';
+
+interface ExportState {
+  open: boolean;
+  status: ExportStatus;
+  presetId: PresetId;
+  /** Index into sizeOptions() for the current sequence. */
+  sizeIndex: number;
+  progress: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  outputPath: string | null;
+  error: string | null;
+
+  openDialog(): void;
+  closeDialog(): void;
+  setPreset(id: PresetId): void;
+  setSize(index: number): void;
+  /** Asks where to save, then renders. */
+  start(): Promise<void>;
+  cancel(): void;
+}
+
+export const useExportStore = create<ExportState>()((set, get) => ({
+  open: false,
+  status: 'idle',
+  presetId: 'h264',
+  sizeIndex: 0,
+  progress: 0,
+  startedAt: null,
+  finishedAt: null,
+  outputPath: null,
+  error: null,
+
+  openDialog() {
+    if (get().status === 'running') return set({ open: true });
+    set({ open: true, status: 'idle', progress: 0, error: null });
+  },
+
+  closeDialog() {
+    if (get().status === 'running' || get().status === 'choosing') return;
+    set({ open: false });
+  },
+
+  setPreset: (presetId) => set({ presetId }),
+  setSize: (sizeIndex) => set({ sizeIndex }),
+
+  async start() {
+    const { presetId, sizeIndex, status } = get();
+    if (status === 'running' || status === 'choosing') return;
+    const { timeline } = useTimelineStore.getState();
+    const sizes = sizeOptions(timeline.width, timeline.height);
+    const size = sizes[sizeIndex] ?? sizes[0]!;
+
+    set({ status: 'choosing', error: null });
+    let outputPath: string | null;
+    try {
+      outputPath = await window.api.chooseExportPath(suggestedName(), presetId);
+    } catch (err) {
+      return set({ status: 'error', error: errorMessage(err) });
+    }
+    if (!outputPath) return set({ status: 'idle' });
+
+    usePlaybackStore.getState().pause();
+    set({ status: 'running', progress: 0, startedAt: Date.now(), finishedAt: null, outputPath });
+    const unsubscribe = window.api.onExportProgress((progress) => set({ progress }));
+    try {
+      const written = await window.api.startExport({
+        timeline,
+        presetId,
+        width: size.width,
+        height: size.height,
+        outputPath,
+      });
+      set({ status: 'done', progress: 1, outputPath: written, finishedAt: Date.now() });
+    } catch (err) {
+      const message = errorMessage(err);
+      if (message.includes('Export cancelled')) set({ status: 'cancelled' });
+      else set({ status: 'error', error: message });
+    } finally {
+      unsubscribe();
+    }
+  },
+
+  cancel() {
+    if (get().status === 'running') void window.api.cancelExport();
+  },
+}));
+
+/** Default file name: the first clip's name (without extension) plus "edit". */
+function suggestedName(): string {
+  const clips = [...useTimelineStore.getState().timeline.clips].sort((a, b) => a.start - b.start);
+  const first = clips.find((c) => c.kind !== 'audio') ?? clips[0];
+  const base = first ? first.name.replace(/\.[^.]+$/, '') : 'Timeline';
+  return `${base} edit`;
+}
+
+/** Remaining time from progress so far, or null until there's enough to go on. */
+export function etaSeconds(progress: number, elapsedMs: number): number | null {
+  if (progress < 0.02 || elapsedMs < 1000) return null;
+  return Math.max(0, (elapsedMs / progress - elapsedMs) / 1000);
+}

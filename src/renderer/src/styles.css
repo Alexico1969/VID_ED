@@ -364,6 +364,136 @@ body {
   color: var(--bad);
 }
 
+/* Export */
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.btn.primary {
+  background: #2f5d8f;
+  border-color: #3d73ad;
+}
+.btn.primary:hover:not(:disabled) {
+  background: #386ca5;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 55%);
+}
+.modal {
+  width: min(520px, calc(100vw - 32px));
+  padding: 18px 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+}
+.modal h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.modal > p {
+  margin: 0 0 14px;
+}
+
+.presets {
+  margin: 0 0 14px;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.presets legend,
+.field > span {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.preset {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.preset.selected {
+  border-color: var(--accent);
+  background: #1f2a38;
+}
+.preset input {
+  grid-row: span 2;
+  margin: 2px 0 0;
+}
+.preset-desc {
+  color: var(--muted);
+  font-size: 11px;
+}
+.presets:disabled .preset {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 14px;
+}
+.field select {
+  font: inherit;
+  color: var(--text);
+  background: #16171a;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.export-progress {
+  margin-bottom: 12px;
+}
+.progress-bar {
+  height: 8px;
+  background: #111215;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s linear;
+}
+.progress-text {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.export-done,
+.export-error {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* Timeline */
 
 .timeline {

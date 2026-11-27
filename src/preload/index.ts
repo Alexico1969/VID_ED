@@ -13,6 +13,16 @@ const api: VideoEdApi = {
     ipcRenderer.on(IpcChannels.proxyProgress, handler);
     return () => ipcRenderer.removeListener(IpcChannels.proxyProgress, handler);
   },
+  chooseExportPath: (name, presetId) =>
+    ipcRenderer.invoke(IpcChannels.chooseExportPath, name, presetId),
+  startExport: (request) => ipcRenderer.invoke(IpcChannels.startExport, request),
+  cancelExport: () => ipcRenderer.invoke(IpcChannels.cancelExport),
+  onExportProgress: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, p: number) => listener(p);
+    ipcRenderer.on(IpcChannels.exportProgress, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.exportProgress, handler);
+  },
+  revealExport: (path) => ipcRenderer.invoke(IpcChannels.revealExport, path),
   getPathForFile: (file) => webUtils.getPathForFile(file),
 };
 

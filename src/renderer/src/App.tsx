@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { FfmpegStatus } from '@shared/ipc';
+import { ExportDialog } from './components/ExportDialog';
 import { Inspector } from './components/Inspector';
 import { MediaBin } from './components/MediaBin';
 import { Timeline } from './components/Timeline';
 import { Viewer } from './components/Viewer';
+import { useExportStore } from './state/export';
 import { useTimelineStore } from './state/timeline';
 import { isTypingTarget } from './state/ui';
 
@@ -26,10 +28,12 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
+      if (useExportStore.getState().open) return; // the export dialog is modal
       const k = e.key.toLowerCase();
       const tl = useTimelineStore.getState();
       if (k === 'z' && !e.shiftKey) tl.undo();
       else if ((k === 'z' && e.shiftKey) || k === 'y') tl.redo();
+      else if (k === 'm' && !e.shiftKey) useExportStore.getState().openDialog();
       else return;
       e.preventDefault();
     };
@@ -41,7 +45,10 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <span className="brand">VideoEd</span>
-        <FfmpegBadge status={status} />
+        <div className="topbar-actions">
+          <ExportButton ffmpegReady={status.state === 'done' && !!status.result.ffmpeg} />
+          <FfmpegBadge status={status} />
+        </div>
       </header>
 
       <main className="workspace">
@@ -50,6 +57,7 @@ export function App() {
         <Inspector />
         <Timeline />
       </main>
+      <ExportDialog />
 
       {status.state === 'done' && status.result.errors.length > 0 && (
         <footer className="errors">
@@ -59,6 +67,23 @@ export function App() {
         </footer>
       )}
     </div>
+  );
+}
+
+function ExportButton({ ffmpegReady }: { ffmpegReady: boolean }) {
+  const empty = useTimelineStore((s) => s.timeline.clips.length === 0);
+  const running = useExportStore((s) => s.status === 'running');
+  const progress = useExportStore((s) => s.progress);
+  const open = useExportStore((s) => s.openDialog);
+  return (
+    <button
+      className="btn primary"
+      disabled={(empty || !ffmpegReady) && !running}
+      onClick={open}
+      title={empty ? 'Add clips to the timeline to export' : 'Export the timeline (Ctrl+M)'}
+    >
+      {running ? `Exporting ${Math.round(progress * 100)}%` : 'Export…'}
+    </button>
   );
 }
 
