@@ -37,6 +37,10 @@
         "filter": [
           "*.exe"
         ]
+      },
+      {
+        "from": "assets/clips",
+        "to": "clips"
       }
     ],
     "fileAssociations": [

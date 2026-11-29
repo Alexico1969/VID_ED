@@ -24,6 +24,7 @@ export const IpcChannels = {
   openFile: 'project:open-file',
   pickMediaFile: 'media:pick-file',
   findSiblings: 'media:find-siblings',
+  builtinClips: 'media:builtin-clips',
   openProjectDialog: 'project:open-dialog',
   saveProjectDialog: 'project:save-dialog',
   readProject: 'project:read',
@@ -37,6 +38,13 @@ export const IpcChannels = {
   /** main → renderer event: the user chose "Save" when closing; save, then close. */
   saveAndClose: 'project:save-and-close',
 } as const;
+
+/** A clip shipped with the app. */
+export interface BuiltinClip {
+  /** Display name (file name without extension). */
+  name: string;
+  path: string;
+}
 
 /** Saved media entries and where each was found now (path null = missing). */
 export interface LoadedProject {
@@ -101,6 +109,8 @@ export interface VideoEdApi {
   onOpenFile(listener: (path: string) => void): () => void;
   /** Picks one media file (for relinking); null if cancelled. */
   pickMediaFile(title: string): Promise<string | null>;
+  /** Clips shipped with VideoEd, for one-click use (sorted by name). */
+  builtinClips(): Promise<BuiltinClip[]>;
   /** Files in the same folder as `path` named like `names` (name → path). */
   findSiblings(path: string, names: string[]): Promise<Record<string, string>>;
 

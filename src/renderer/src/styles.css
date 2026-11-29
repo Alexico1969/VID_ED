@@ -1222,3 +1222,78 @@ kbd {
 .library-status.warn {
   color: #e3b341;
 }
+
+/* Built-in clips (top of the media bin) */
+
+.builtin {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.builtin-toggle {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  background: none;
+  border: none;
+  padding: 2px 0 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.builtin-toggle:hover {
+  color: var(--text);
+}
+.builtin-toggle .count {
+  font-weight: 400;
+  opacity: 0.8;
+}
+.chevron {
+  display: inline-block;
+  transition: transform 0.12s;
+}
+.chevron.open {
+  transform: rotate(90deg);
+}
+.builtin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.builtin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.thumb.small {
+  width: 64px;
+  height: 36px;
+}
+.thumb.small img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.builtin-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.builtin-add {
+  flex: none;
+  padding: 3px 8px;
+  font-size: 12px;
+}

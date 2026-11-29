@@ -5,6 +5,7 @@ import { PROJECT_EXTENSION } from '@shared/project';
 import { usePlaybackStore } from '../state/playback';
 import { useProjectStore } from '../state/project';
 import { useUiStore } from '../state/ui';
+import { BuiltinClips } from './BuiltinClips';
 import { WaveformCanvas } from './WaveformCanvas';
 
 /** Drag payload type for media dragged from the bin to the timeline. */
@@ -61,6 +62,8 @@ export function MediaBin() {
           Import…
         </button>
       </div>
+
+      <BuiltinClips />
 
       {items.length === 0 ? (
         <div className="empty-drop">

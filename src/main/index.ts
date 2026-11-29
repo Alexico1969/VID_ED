@@ -7,6 +7,7 @@ import { MEDIA_EXTENSIONS } from '@shared/media';
 import { PROJECT_EXTENSION } from '@shared/project';
 import { probeGpuEncoders } from './encoders';
 import { Exporter } from './exporter';
+import { listBuiltinClips } from './builtinClips';
 import { detectFfmpeg, setBundledFfmpegDir } from './ffmpeg';
 import { MediaService, type Tools } from './media';
 import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
@@ -102,6 +103,13 @@ function registerIpc(media: MediaService): void {
   });
 
   ipcMain.handle(IpcChannels.probeMedia, (_e, path: string) => media.probe(path));
+  ipcMain.handle(IpcChannels.builtinClips, () =>
+    listBuiltinClips(
+      app.isPackaged
+        ? join(process.resourcesPath, 'clips')
+        : join(app.getAppPath(), 'assets', 'clips'),
+    ),
+  );
   ipcMain.handle(IpcChannels.mediaThumbnail, (_e, id: string) => media.thumbnail(id));
   ipcMain.handle(IpcChannels.mediaWaveform, (_e, id: string) => media.waveform(id));
   ipcMain.handle(IpcChannels.ensureProxy, (_e, id: string) => media.ensureProxy(id));

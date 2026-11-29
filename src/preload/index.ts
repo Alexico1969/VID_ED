@@ -5,6 +5,7 @@ const api: VideoEdApi = {
   detectFfmpeg: () => ipcRenderer.invoke(IpcChannels.detectFfmpeg),
   openMediaDialog: () => ipcRenderer.invoke(IpcChannels.openMediaDialog),
   probeMedia: (path) => ipcRenderer.invoke(IpcChannels.probeMedia, path),
+  builtinClips: () => ipcRenderer.invoke(IpcChannels.builtinClips),
   mediaThumbnail: (id) => ipcRenderer.invoke(IpcChannels.mediaThumbnail, id),
   mediaWaveform: (id) => ipcRenderer.invoke(IpcChannels.mediaWaveform, id),
   ensureProxy: (id) => ipcRenderer.invoke(IpcChannels.ensureProxy, id),

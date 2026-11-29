@@ -75,6 +75,13 @@ in `src/shared/effects.ts`), and titles are rasterised once by the app for both,
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
 format 2 (format 3 adds markers); older builds refuse newer files rather than dropping what they don’t understand.
 
+## Built-in clips
+
+Video files in `assets/clips` ship with the app (installed to `resources\clips` in the app
+folder) and are listed under **Built-in clips** at the top of the Media panel. **+ Add** puts
+one in the bin and appends it to the end of the timeline. To ship different clips, change the
+files in `assets/clips` and rebuild (`npm.cmd run dist`).
+
 ## Tool rail
 
 The strip on the far left switches the panel next to it between **Media** (the bin) and
