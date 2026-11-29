@@ -1,8 +1,10 @@
 import { create } from 'zustand';
+import { hasAudio } from '@shared/effects';
 import type { MediaInfo, Waveform } from '@shared/media';
 import { mediaUrl } from '@shared/mediaUrl';
 import type { SavedMedia } from '@shared/project';
 import { errorMessage, fileName } from '../lib/format';
+import type { EffectContext } from '../lib/library';
 import { useTimelineStore } from './timeline';
 
 export interface ProxyState {
@@ -238,4 +240,9 @@ export const useMediaStore = create<MediaState>()((set, get) => {
 /** Looks up a bin item by media id (timeline clips refer to media by id). */
 export function itemForMedia(items: readonly MediaItem[], mediaId: string): MediaItem | undefined {
   return items.find((i) => (i.info?.id ?? i.saved?.id) === mediaId);
+}
+
+/** What tool-rail effects need to know about clips' media. */
+export function effectContext(items: readonly MediaItem[]): EffectContext {
+  return { hasAudio: (c) => hasAudio(c, !!itemForMedia(items, c.mediaId)?.info?.audio) };
 }

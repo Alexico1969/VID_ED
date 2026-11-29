@@ -6,7 +6,7 @@
  * them (trims, splits or removes what is underneath), like an NLE's default overwrite edit.
  */
 import type { MediaKind, Rational } from '@shared/media';
-import type { Clip, Marker, Timeline, Track, TrackKind, Us } from '@shared/timeline';
+import type { Clip, Marker, Timeline, TitleStyle, Track, TrackKind, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
 import {
   clamp,
@@ -371,6 +371,10 @@ export function updateClip(tl: Timeline, id: string, patch: ClipPatch): Timeline
       contrast: clamp(patch.color.contrast, 0, 2),
       saturation: clamp(patch.color.saturation, 0, 2),
     };
+    const sepia = clamp(patch.color.sepia ?? 0, 0, 1);
+    const hue = clamp(patch.color.hue ?? 0, -180, 180);
+    if (sepia) next.color.sepia = sepia;
+    if (hue) next.color.hue = hue;
     if (isNeutralColor(next.color)) delete next.color;
   }
   for (const key of ['fadeInUs', 'fadeOutUs', 'transitionInUs'] as const) {
@@ -419,20 +423,22 @@ export function addTitle(
   tl: Timeline,
   start: Us,
   newId: IdFactory = randomId,
+  opts: { trackId?: string; style?: Partial<TitleStyle>; name?: string } = {},
 ): { timeline: Timeline; clipId: string } {
-  const track = tracksOfKind(tl, 'video')[0];
+  const videoTracks = tracksOfKind(tl, 'video');
+  const track = videoTracks.find((t) => t.id === opts.trackId) ?? videoTracks[0];
   if (!track) return { timeline: tl, clipId: '' };
   const clip: Clip = {
     id: newId(),
     trackId: track.id,
     mediaId: '',
-    name: 'Title',
+    name: opts.name ?? 'Title',
     kind: 'title',
     start: Math.max(0, quantize(start, tl.fps)),
     in: 0,
     duration: quantize(TITLE_DURATION_US, tl.fps),
     sourceDuration: null,
-    title: { ...DEFAULT_TITLE },
+    title: { ...DEFAULT_TITLE, ...opts.style },
   };
   return { timeline: placeClips(tl, [clip], newId), clipId: clip.id };
 }

@@ -23,7 +23,14 @@ export const speedOf = (c: Pick<Clip, 'speed'>) => c.speed ?? 1;
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function isNeutralColor(c: ClipColor | undefined): boolean {
-  return !c || (c.brightness === 1 && c.contrast === 1 && c.saturation === 1);
+  return (
+    !c ||
+    (c.brightness === 1 &&
+      c.contrast === 1 &&
+      c.saturation === 1 &&
+      !(c.sepia ?? 0) &&
+      !(c.hue ?? 0))
+  );
 }
 
 /** Clips that carry sound. */
@@ -211,7 +218,40 @@ export function atempoChain(speed: number): number[] {
 /** Canvas/CSS filter for the preview. */
 export function cssFilter(c: ClipColor | undefined): string {
   if (isNeutralColor(c)) return 'none';
-  return `brightness(${c!.brightness}) contrast(${c!.contrast}) saturate(${c!.saturation})`;
+  const { brightness, contrast, saturation, sepia = 0, hue = 0 } = c!;
+  let f = `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`;
+  if (sepia) f += ` sepia(${sepia})`;
+  if (hue) f += ` hue-rotate(${hue}deg)`;
+  return f;
+}
+
+/** The CSS sepia() matrix (Filter Effects spec), rows r, g, b. */
+export function sepiaMatrix(amount: number): number[][] {
+  const a = 1 - clamp(amount, 0, 1);
+  return [
+    [0.393 + 0.607 * a, 0.769 - 0.769 * a, 0.189 - 0.189 * a],
+    [0.349 - 0.349 * a, 0.686 + 0.314 * a, 0.168 - 0.168 * a],
+    [0.272 - 0.272 * a, 0.534 - 0.534 * a, 0.131 + 0.869 * a],
+  ];
+}
+
+/** The CSS hue-rotate() matrix (Filter Effects spec), rows r, g, b. */
+export function hueMatrix(degrees: number): number[][] {
+  const r = (degrees * Math.PI) / 180;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  return [
+    [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928],
+    [0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.14, 0.072 - c * 0.072 - s * 0.283],
+    [0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072],
+  ];
+}
+
+/** An FFmpeg colorchannelmixer applying a 3×3 RGB matrix. */
+function mixer(m: number[][]): string {
+  const f = (v: number) => v.toFixed(6);
+  const [r, g, b] = m as [number[], number[], number[]];
+  return `colorchannelmixer=rr=${f(r[0]!)}:rg=${f(r[1]!)}:rb=${f(r[2]!)}:gr=${f(g[0]!)}:gg=${f(g[1]!)}:gb=${f(g[2]!)}:br=${f(b[0]!)}:bg=${f(b[1]!)}:bb=${f(b[2]!)}`;
 }
 
 /**
@@ -238,15 +278,8 @@ export function colorFilters(c: ClipColor | undefined): string[] {
     const e = `clip((val-127.5)*${f(k)}+127.5,0,255)`;
     out.push(`lutrgb=r='${e}':g='${e}':b='${e}'`);
   }
-  if (s !== 1) {
-    const [[rr, rg, rb], [gr, gg, gb], [br, bg, bb]] = saturationMatrix(s) as [
-      number[],
-      number[],
-      number[],
-    ];
-    out.push(
-      `colorchannelmixer=rr=${f(rr!)}:rg=${f(rg!)}:rb=${f(rb!)}:gr=${f(gr!)}:gg=${f(gg!)}:gb=${f(gb!)}:br=${f(br!)}:bg=${f(bg!)}:bb=${f(bb!)}`,
-    );
-  }
+  if (s !== 1) out.push(mixer(saturationMatrix(s)));
+  if (c!.sepia) out.push(mixer(sepiaMatrix(c!.sepia)));
+  if (c!.hue) out.push(mixer(hueMatrix(c!.hue)));
   return out;
 }

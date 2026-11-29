@@ -8,8 +8,11 @@ import {
   dbToGain,
   fadeGainAt,
   gainAt,
+  hueMatrix,
+  isNeutralColor,
   opacityAt,
   saturationMatrix,
+  sepiaMatrix,
   segments,
   transitionHalf,
   volumeExpression,
@@ -165,6 +168,30 @@ describe('speed and colour', () => {
     expect(f[2]).toContain("lutrgb=r='clip((val-127.5)*1.500000+127.5,0,255)'");
     // Saturation 0: every output channel is the same luma mix.
     expect(f[3]).toContain('rr=0.213000:rg=0.715000:rb=0.072000');
+  });
+
+  it('adds sepia and hue after the other adjustments, in CSS order', () => {
+    const c = { brightness: 1, contrast: 1, saturation: 1, sepia: 0.5, hue: 30 };
+    expect(cssFilter(c)).toBe('brightness(1) contrast(1) saturate(1) sepia(0.5) hue-rotate(30deg)');
+    const f = colorFilters(c);
+    expect(f).toHaveLength(3);
+    expect(f[1]).toContain(`rr=${sepiaMatrix(0.5)[0]![0]!.toFixed(6)}`);
+    expect(f[2]).toContain(`rr=${hueMatrix(30)[0]![0]!.toFixed(6)}`);
+    expect(isNeutralColor({ brightness: 1, contrast: 1, saturation: 1, sepia: 0, hue: 0 })).toBe(
+      true,
+    );
+    // No sepia is the identity; a full turn of hue is too.
+    const id = [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ];
+    sepiaMatrix(0)
+      .flat()
+      .forEach((v, i) => expect(v).toBeCloseTo(id.flat()[i]!));
+    hueMatrix(360)
+      .flat()
+      .forEach((v, i) => expect(v).toBeCloseTo(id.flat()[i]!, 2));
   });
 
   it('keeps grey grey at any saturation (rows sum to 1)', () => {

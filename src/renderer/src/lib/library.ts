@@ -1,0 +1,299 @@
+/**
+ * The presets behind the left-hand tool rail: text styles, transitions, filters, speed and
+ * audio levels. Everything here is pure; applying a preset is one timeline edit (one undo step).
+ */
+import { MIN_DB, NEUTRAL_COLOR } from '@shared/effects';
+import type { Clip, ClipColor, Timeline, TitleStyle } from '@shared/timeline';
+import { clipsOnTrack, setSpeed, updateClip } from '../timeline/ops';
+
+export type LibraryTab = 'media' | 'text' | 'transitions' | 'filters' | 'speed' | 'audio';
+
+export const LIBRARY_TABS: ReadonlyArray<{ id: LibraryTab; label: string }> = [
+  { id: 'media', label: 'Media' },
+  { id: 'text', label: 'Text' },
+  { id: 'transitions', label: 'Transitions' },
+  { id: 'filters', label: 'Filters' },
+  { id: 'speed', label: 'Speed' },
+  { id: 'audio', label: 'Audio' },
+];
+
+// --- Text ------------------------------------------------------------------------------------
+
+export interface TextPreset {
+  id: string;
+  label: string;
+  style: Partial<TitleStyle> & { text: string };
+}
+
+export const TEXT_PRESETS: readonly TextPreset[] = [
+  { id: 'title', label: 'Title', style: { text: 'Title', size: 0.09, position: 'center' } },
+  {
+    id: 'headline',
+    label: 'Headline',
+    style: { text: 'BIG NEWS', size: 0.16, position: 'center', bold: true },
+  },
+  {
+    id: 'lower-third',
+    label: 'Lower third',
+    style: { text: 'Name Surname', size: 0.055, position: 'lower-third', background: true },
+  },
+  {
+    id: 'subtitle',
+    label: 'Subtitle',
+    style: {
+      text: 'Subtitle text',
+      size: 0.045,
+      position: 'lower-third',
+      bold: false,
+      background: true,
+    },
+  },
+  {
+    id: 'top-caption',
+    label: 'Top caption',
+    style: { text: 'Caption', size: 0.05, position: 'top', background: true },
+  },
+  {
+    id: 'callout',
+    label: 'Callout',
+    style: { text: 'Look!', size: 0.12, position: 'center', color: '#ffd400' },
+  },
+  {
+    id: 'chapter',
+    label: 'Chapter',
+    style: { text: 'Chapter One', size: 0.07, position: 'top', bold: false },
+  },
+  {
+    id: 'end',
+    label: 'The End',
+    style: { text: 'The End', size: 0.11, position: 'center', bold: false },
+  },
+];
+
+// --- Clip effects ----------------------------------------------------------------------------
+
+/** What an effect needs to know beyond the timeline. */
+export interface EffectContext {
+  /** Whether the clip carries sound (video clips depend on their media). */
+  hasAudio(clip: Clip): boolean;
+}
+
+/** For cut-based transitions dropped on a clip: the cut at its start or its end. */
+export type Side = 'start' | 'end';
+
+export interface ClipEffect {
+  id: string;
+  tab: Exclude<LibraryTab, 'media' | 'text'>;
+  label: string;
+  hint: string;
+  /** Filters: the colour they set (also used for the tile's preview). */
+  color?: ClipColor;
+  /** Speed presets. */
+  speed?: number;
+  /** Transitions that act on a cut between two clips rather than on one clip. */
+  cut?: boolean;
+  accepts(clip: Clip, tl: Timeline, ctx: EffectContext): boolean;
+  apply(tl: Timeline, clip: Clip, side: Side | undefined, ctx: EffectContext): Timeline;
+}
+
+const S = 1_000_000;
+
+/** Clips touching `clip` on its track: the one ending where it starts and the one starting where it ends. */
+export function neighbours(tl: Timeline, clip: Clip): { prev?: Clip; next?: Clip } {
+  const lane = clipsOnTrack(tl, clip.trackId);
+  return {
+    prev: lane.find((c) => c.start + c.duration === clip.start),
+    next: lane.find((c) => c.start === clip.start + clip.duration),
+  };
+}
+
+/**
+ * The cut a transition goes on: the requested side if there is a clip there, otherwise
+ * the start if possible, else the end. Returns the clips either side of it.
+ */
+export function cutFor(tl: Timeline, clip: Clip, side?: Side): { out: Clip; in: Clip } | undefined {
+  const { prev, next } = neighbours(tl, clip);
+  const atStart = prev ? { out: prev, in: clip } : undefined;
+  const atEnd = next ? { out: clip, in: next } : undefined;
+  if (side === 'end') return atEnd ?? atStart;
+  return atStart ?? atEnd;
+}
+
+const visual = (c: Clip) => c.kind !== 'audio';
+const timed = (c: Clip) => c.sourceDuration !== null;
+
+function crossfade(seconds: number): ClipEffect {
+  return {
+    id: `crossfade-${seconds}`,
+    tab: 'transitions',
+    label: `Crossfade ${seconds} s`,
+    hint: 'Blends one clip into the next across the cut (picture and sound).',
+    cut: true,
+    accepts: (c, tl) => !!cutFor(tl, c),
+    apply(tl, c, side) {
+      const cut = cutFor(tl, c, side);
+      return cut ? updateClip(tl, cut.in.id, { transitionInUs: seconds * S }) : tl;
+    },
+  };
+}
+
+function fade(id: string, label: string, hint: string, inS: number, outS: number): ClipEffect {
+  return {
+    id,
+    tab: 'transitions',
+    label,
+    hint,
+    accepts: () => true,
+    apply: (tl, c) =>
+      updateClip(tl, c.id, {
+        ...(inS ? { fadeInUs: inS * S } : {}),
+        ...(outS ? { fadeOutUs: outS * S } : {}),
+      }),
+  };
+}
+
+function filter(id: string, label: string, hint: string, color: Partial<ClipColor>): ClipEffect {
+  const full: ClipColor = { ...NEUTRAL_COLOR, ...color };
+  return {
+    id: `filter-${id}`,
+    tab: 'filters',
+    label,
+    hint,
+    color: full,
+    accepts: visual,
+    apply: (tl, c) => updateClip(tl, c.id, { color: full }),
+  };
+}
+
+function speed(s: number): ClipEffect {
+  return {
+    id: `speed-${s}`,
+    tab: 'speed',
+    label: `${s}×`,
+    hint:
+      s < 1
+        ? 'Slow motion: the clip gets longer (up to the next clip).'
+        : s > 1
+          ? 'Fast forward: the clip gets shorter.'
+          : 'Normal speed.',
+    speed: s,
+    accepts: timed,
+    apply: (tl, c) => setSpeed(tl, c.id, s),
+  };
+}
+
+function level(id: string, label: string, hint: string, gainDb: number): ClipEffect {
+  return {
+    id: `audio-${id}`,
+    tab: 'audio',
+    label,
+    hint,
+    accepts: (c, _tl, ctx) => ctx.hasAudio(c),
+    apply: (tl, c) => updateClip(tl, c.id, { gainDb, keyframes: [] }),
+  };
+}
+
+export const CLIP_EFFECTS: readonly ClipEffect[] = [
+  // Transitions
+  crossfade(0.5),
+  crossfade(1),
+  crossfade(2),
+  {
+    id: 'dip-black',
+    tab: 'transitions',
+    label: 'Dip to black',
+    hint: 'Fades out to black, then fades the next clip in (1 s in total).',
+    cut: true,
+    accepts: (c, tl) => !!cutFor(tl, c),
+    apply(tl, c, side) {
+      const cut = cutFor(tl, c, side);
+      if (!cut) return tl;
+      const t = updateClip(tl, cut.out.id, { fadeOutUs: 0.5 * S });
+      return updateClip(t, cut.in.id, { fadeInUs: 0.5 * S });
+    },
+  },
+  fade('fade-in', 'Fade in', 'Fades in from black (and up from silence) over 1 s.', 1, 0),
+  fade('fade-out', 'Fade out', 'Fades out to black (and down to silence) over 1 s.', 0, 1),
+  fade('fade-in-out', 'Fade in & out', 'Half-second fades at both ends.', 0.5, 0.5),
+  {
+    id: 'no-transition',
+    tab: 'transitions',
+    label: 'Remove',
+    hint: 'Clears the clip’s fades and its crossfade.',
+    accepts: (c) => !!(c.fadeInUs || c.fadeOutUs || c.transitionInUs),
+    apply: (tl, c) => updateClip(tl, c.id, { fadeInUs: 0, fadeOutUs: 0, transitionInUs: 0 }),
+  },
+
+  // Filters
+  filter('none', 'Original', 'Removes colour adjustments.', {}),
+  filter('bw', 'Black & white', 'Greyscale with a touch more contrast.', {
+    saturation: 0,
+    contrast: 1.1,
+  }),
+  filter('noir', 'Noir', 'Hard, dark black and white.', {
+    saturation: 0,
+    contrast: 1.5,
+    brightness: 0.9,
+  }),
+  filter('vivid', 'Vivid', 'Richer colour and punch.', { saturation: 1.45, contrast: 1.1 }),
+  filter('warm', 'Warm', 'Golden, sunny tones.', { sepia: 0.3, saturation: 1.2 }),
+  filter('vintage', 'Vintage', 'Soft, aged film look.', {
+    sepia: 0.5,
+    contrast: 0.9,
+    brightness: 1.05,
+    saturation: 0.9,
+  }),
+  filter('sepia', 'Sepia', 'Old photograph toning.', { sepia: 1 }),
+  filter('faded', 'Faded', 'Low contrast, washed out.', {
+    contrast: 0.75,
+    brightness: 1.1,
+    saturation: 0.8,
+  }),
+  filter('bright', 'Bright', 'Lifts the whole picture.', { brightness: 1.2, contrast: 1.05 }),
+  filter('moody', 'Moody', 'Darker and desaturated.', {
+    brightness: 0.85,
+    contrast: 1.2,
+    saturation: 0.75,
+  }),
+  filter('dream', 'Dreamy', 'Soft and pastel.', {
+    brightness: 1.1,
+    contrast: 0.85,
+    saturation: 1.2,
+    hue: -10,
+  }),
+
+  // Speed
+  ...[0.25, 0.5, 0.75, 1, 1.5, 2, 4].map(speed),
+
+  // Audio
+  level('mute', 'Mute', 'Silences the clip (replaces volume keyframes).', MIN_DB),
+  level('quiet', '−12 dB', 'Much quieter, e.g. background music (replaces keyframes).', -12),
+  level('softer', '−6 dB', 'Half as loud (replaces keyframes).', -6),
+  level('normal', '0 dB', 'Original level (replaces keyframes).', 0),
+  level('louder', '+6 dB', 'Twice as loud (replaces keyframes).', 6),
+];
+
+export const effectById = (id: string) => CLIP_EFFECTS.find((e) => e.id === id);
+export const textPresetById = (id: string) => TEXT_PRESETS.find((p) => p.id === id);
+
+/**
+ * Applies an effect to several clips as one edit. Clips it doesn't suit are skipped; returns
+ * how many it applied to (0 leaves the timeline unchanged).
+ */
+export function applyEffect(
+  tl: Timeline,
+  effect: ClipEffect,
+  ids: readonly string[],
+  ctx: EffectContext,
+  side?: Side,
+): { timeline: Timeline; applied: number } {
+  let next = tl;
+  let applied = 0;
+  for (const id of ids) {
+    const clip = next.clips.find((c) => c.id === id);
+    if (!clip || !effect.accepts(clip, next, ctx)) continue;
+    next = effect.apply(next, clip, side, ctx);
+    applied++;
+  }
+  return { timeline: next, applied };
+}

@@ -1,4 +1,8 @@
 import { create } from 'zustand';
+import type { LibraryTab } from '../lib/library';
+
+/** A text preset or clip effect being dragged from the tool rail. */
+export type LibraryDrag = { type: 'text' | 'effect'; id: string };
 
 /** Which panel owns the keyboard (arrows, Delete, Home/End mean different things in each). */
 export type Panel = 'media' | 'source' | 'timeline';
@@ -11,6 +15,12 @@ interface UiState {
   viewerMode: ViewerMode;
   /** Path of the media item being dragged from the bin, if any (dragover can't read the payload). */
   draggingMedia: string | null;
+  /** Which tool-rail tab fills the left panel. */
+  libraryTab: LibraryTab;
+  setLibraryTab(tab: LibraryTab): void;
+  /** Preset being dragged from the tool rail, if any. */
+  draggingLibrary: LibraryDrag | null;
+  setDraggingLibrary(drag: LibraryDrag | null): void;
   /** The keyboard shortcut map is showing. */
   shortcutsOpen: boolean;
   setShortcutsOpen(open: boolean): void;
@@ -24,6 +34,10 @@ export const useUiStore = create<UiState>()((set) => ({
   viewerMode: 'source',
   draggingMedia: null,
   shortcutsOpen: false,
+  libraryTab: 'media',
+  setLibraryTab: (libraryTab) => set({ libraryTab }),
+  draggingLibrary: null,
+  setDraggingLibrary: (draggingLibrary) => set({ draggingLibrary }),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   setActivePanel: (activePanel) => set({ activePanel }),
   setViewerMode: (viewerMode) => set({ viewerMode }),
@@ -34,4 +48,9 @@ export const useUiStore = create<UiState>()((set) => ({
 export function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+
+/** After an edit from the tool rail: hand the keyboard to the timeline and show its output. */
+export function showOnTimeline(): void {
+  useUiStore.setState({ activePanel: 'timeline', viewerMode: 'timeline' });
 }

@@ -77,6 +77,26 @@ export function ClipInspector({ clip }: { clip: Clip }) {
               reset={1}
             />
           ))}
+          <Slider
+            label="Sepia"
+            value={color.sepia ?? 0}
+            min={0}
+            max={1}
+            step={0.01}
+            format={(v) => `${Math.round(v * 100)}%`}
+            onChange={(v) => setColor('sepia', v)}
+            reset={0}
+          />
+          <Slider
+            label="Hue"
+            value={color.hue ?? 0}
+            min={-180}
+            max={180}
+            step={1}
+            format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}°`}
+            onChange={(v) => setColor('hue', v)}
+            reset={0}
+          />
         </Section>
       )}
 

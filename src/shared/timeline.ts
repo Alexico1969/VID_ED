@@ -15,11 +15,18 @@ export interface Track {
 /** Media clips, plus titles (generated text with no source file). */
 export type ClipKind = MediaKind | 'title';
 
-/** Colour adjustments as multipliers (1 = unchanged), applied brightness → contrast → saturation. */
+/**
+ * Colour adjustments, applied brightness → contrast → saturation → sepia → hue (the CSS filter
+ * order). The first three are multipliers (1 = unchanged).
+ */
 export interface ClipColor {
   brightness: number;
   contrast: number;
   saturation: number;
+  /** Sepia toning, 0–1 (absent = 0). */
+  sepia?: number;
+  /** Hue rotation in degrees, −180–180 (absent = 0). */
+  hue?: number;
 }
 
 /** A point on a clip's volume envelope; `t` is relative to the clip's start on the timeline. */

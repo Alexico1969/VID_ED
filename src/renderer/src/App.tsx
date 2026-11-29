@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FfmpegStatus } from '@shared/ipc';
 import { ExportDialog } from './components/ExportDialog';
 import { Inspector } from './components/Inspector';
-import { MediaBin } from './components/MediaBin';
+import { LibraryPanel, ToolRail } from './components/Library';
 import { NoticeBar, ProjectBar, RecoveryDialog } from './components/ProjectUi';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { Timeline } from './components/Timeline';
@@ -93,7 +93,8 @@ export function App() {
       <NoticeBar />
 
       <main className="workspace">
-        <MediaBin />
+        <ToolRail />
+        <LibraryPanel />
         <Viewer />
         <Inspector />
         <Timeline />

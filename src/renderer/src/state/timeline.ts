@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 import type { MediaInfo } from '@shared/media';
-import { emptyTimeline, type Timeline, type TrackKind, type Us } from '@shared/timeline';
+import {
+  emptyTimeline,
+  type Timeline,
+  type TitleStyle,
+  type TrackKind,
+  type Us,
+} from '@shared/timeline';
 import {
   addMarker,
   addMedia,
@@ -60,7 +66,13 @@ interface TimelineState {
   /** Inspector edit; slider drags (same `coalesce` key within a second) become one undo step. */
   updateClip(id: string, patch: ClipPatch, coalesce?: string): void;
   setSpeed(id: string, speed: number): void;
-  addTitle(): void;
+  /** Adds a title (at the playhead unless `start` is given) and selects it. */
+  addTitle(opts?: {
+    start?: Us;
+    trackId?: string;
+    style?: Partial<TitleStyle>;
+    name?: string;
+  }): void;
   undo(): void;
   redo(): void;
 
@@ -151,8 +163,9 @@ export function createTimelineStore(newId: IdFactory = randomId) {
         get().commit(setSpeed(get().timeline, id, speed), { coalesce: `${id}:speed` });
       },
 
-      addTitle() {
-        const { timeline, clipId } = addTitle(get().timeline, get().playheadUs, newId);
+      addTitle(opts = {}) {
+        const { start = get().playheadUs, ...rest } = opts;
+        const { timeline, clipId } = addTitle(get().timeline, start, newId, rest);
         if (clipId) apply(timeline, [clipId]);
       },
 

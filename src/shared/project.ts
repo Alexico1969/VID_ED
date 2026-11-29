@@ -160,6 +160,8 @@ function validateEffects(c: Json, w: string) {
     const col = c['color'];
     if (!isObj(col)) fail(`${w}.color`, 'must be an object');
     for (const k of ['brightness', 'contrast', 'saturation']) num(col[k], `${w}.color.${k}`, 0, 2);
+    if (col['sepia'] !== undefined) num(col['sepia'], `${w}.color.sepia`, 0, 1);
+    if (col['hue'] !== undefined) num(col['hue'], `${w}.color.hue`, -180, 180);
   }
   if (c['keyframes'] !== undefined) {
     if (!Array.isArray(c['keyframes'])) fail(`${w}.keyframes`, 'must be a list');

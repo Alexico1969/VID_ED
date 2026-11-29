@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hueMatrix, sepiaMatrix } from '@shared/effects';
 import type { ExportRequest } from '@shared/export';
 import type { MediaInfo } from '@shared/media';
 import { emptyTimeline, type Clip } from '@shared/timeline';
@@ -228,6 +229,30 @@ describe.skipIf(!tools)('effects in real exports', () => {
     const k = f[25]!;
     expect(Math.abs(k[0] - Math.min(255, (r - 127.5) * 1.5 + 127.5))).toBeLessThan(4);
     expect(Math.abs(k[2] - Math.max(0, (b - 127.5) * 1.5 + 127.5))).toBeLessThan(4);
+  }, 60_000);
+
+  it('applies sepia and hue rotation with the CSS matrices', async () => {
+    const out = await render('sepia-hue.mp4', [
+      clip('a', 'orange.mp4', 'v1', 0, 0.4, 0, {
+        color: { brightness: 1, contrast: 1, saturation: 1, sepia: 1 },
+      }),
+      clip('b', 'orange.mp4', 'v1', 0.4, 0.4, 0, {
+        color: { brightness: 1, contrast: 1, saturation: 1, hue: 120 },
+      }),
+      clip('c', 'orange.mp4', 'v1', 0.8, 0.4),
+    ]);
+    const f = await frameRgb(out);
+    const src = f[25]!;
+    const apply = (m: number[][]) =>
+      m.map((row) =>
+        Math.min(255, Math.max(0, row[0]! * src[0]! + row[1]! * src[1]! + row[2]! * src[2]!)),
+      );
+    const sepia = apply(sepiaMatrix(1));
+    const hue = apply(hueMatrix(120));
+    for (let ch = 0; ch < 3; ch++) {
+      expect(Math.abs(f[5]![ch]! - sepia[ch]!)).toBeLessThan(5);
+      expect(Math.abs(f[15]![ch]! - hue[ch]!)).toBeLessThan(5);
+    }
   }, 60_000);
 
   it('fades from black, and composites a transparent title on top', async () => {

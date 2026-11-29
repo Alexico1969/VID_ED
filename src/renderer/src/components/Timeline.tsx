@@ -12,10 +12,11 @@ import {
 import type { Clip, Marker, Timeline as TimelineModel, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
 import { formatTimecode, frameAt } from '../lib/timecode';
-import { useMediaStore, type MediaItem } from '../state/media';
+import { applyEffect, cutFor, effectById, textPresetById, type Side } from '../lib/library';
+import { effectContext, useMediaStore, type MediaItem } from '../state/media';
 import { usePlaybackStore } from '../state/playback';
 import { mediaSource, useTimelineStore, type EditMode } from '../state/timeline';
-import { useUiStore } from '../state/ui';
+import { showOnTimeline, useUiStore, type LibraryDrag } from '../state/ui';
 import { drawTimeline, type ClipAssets } from '../timeline/draw';
 import {
   clipEnd,
@@ -29,6 +30,8 @@ import {
   makeClip,
   moveClips,
   primaryTrack,
+  quantize,
+  TITLE_DURATION_US,
   snapPoints,
   timelineEnd,
   tracksOfKind,
@@ -441,7 +444,91 @@ export function Timeline() {
 
   const dragged = draggingMedia ? items.find((i) => i.path === draggingMedia) : undefined;
 
+  // --- Drag from the tool rail (text presets and clip effects) ---------------
+
+  /** Where a dragged effect would land: the clip under the cursor and which cut. */
+  const effectTarget = useRef<{ clipId: string; side: Side } | null>(null);
+
+  const onLibraryDragOver = (e: ReactDragEvent, drag: LibraryDrag) => {
+    const { x, y } = local(e);
+    if (drag.type === 'text') {
+      const preset = textPresetById(drag.id);
+      const row = rowAt(rows, y);
+      const track = row?.track.kind === 'video' ? row.track : tracksOfKind(timeline, 'video')[0];
+      if (!preset || !track) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      const duration = quantize(TITLE_DURATION_US, fps);
+      const raw = Math.max(0, xToTime(x, view));
+      const points = snapping && !e.altKey ? snapPoints(timeline, playheadUs, new Set()) : [];
+      const hit = findSnap([raw, raw + duration], points, snapThreshold);
+      const start = Math.max(0, raw + (hit?.shift ?? 0));
+      setGhost({ trackId: track.id, start, duration, name: preset.label });
+      return;
+    }
+    const effect = effectById(drag.id);
+    const hit = hitTest(timeline, rows, view, x, y);
+    const ctx = effectContext(items);
+    if (!effect || hit.type !== 'clip' || !effect.accepts(hit.clip, timeline, ctx)) {
+      effectTarget.current = null;
+      setGhost(null);
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    const clip = hit.clip;
+    const side: Side = xToTime(x, view) < clip.start + clip.duration / 2 ? 'start' : 'end';
+    effectTarget.current = { clipId: clip.id, side };
+    const cut = effect.cut ? cutFor(timeline, clip, side) : undefined;
+    if (cut) {
+      // Highlight the cut itself.
+      const half = Math.min(pxToUs(14, view), cut.out.duration, cut.in.duration);
+      setGhost({ trackId: clip.trackId, start: cut.in.start - half, duration: half * 2, name: '' });
+    } else {
+      setGhost({ trackId: clip.trackId, start: clip.start, duration: clip.duration, name: '' });
+    }
+  };
+
+  const onLibraryDrop = (drag: LibraryDrag) => {
+    if (drag.type === 'text') {
+      const preset = textPresetById(drag.id);
+      if (preset && ghost) {
+        store().addTitle({
+          start: ghost.start,
+          trackId: ghost.trackId,
+          style: preset.style,
+          name: preset.label,
+        });
+      }
+    } else {
+      const effect = effectById(drag.id);
+      const target = effectTarget.current;
+      if (effect && target) {
+        const s = store();
+        const ctx = effectContext(items);
+        const { timeline: next, applied } = applyEffect(
+          s.timeline,
+          effect,
+          [target.clipId],
+          ctx,
+          target.side,
+        );
+        if (applied) {
+          s.commit(next);
+          s.select([target.clipId]);
+        }
+      }
+    }
+    effectTarget.current = null;
+    setGhost(null);
+    useUiStore.getState().setDraggingLibrary(null);
+    showOnTimeline();
+    canvasRef.current?.focus();
+  };
+
   const onDragOver = (e: ReactDragEvent) => {
+    const drag = useUiStore.getState().draggingLibrary;
+    if (drag) return onLibraryDragOver(e, drag);
     const info = dragged?.info;
     if (!info) return;
     e.preventDefault();
@@ -462,6 +549,8 @@ export function Timeline() {
 
   const onDrop = (e: ReactDragEvent) => {
     e.preventDefault();
+    const drag = useUiStore.getState().draggingLibrary;
+    if (drag) return onLibraryDrop(drag);
     const info = dragged?.info;
     if (info && ghost) {
       store().dropMedia(info, ghost.trackId, ghost.start, {

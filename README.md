@@ -64,7 +64,7 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 | Effect    | Notes                                                                                                                                                           |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Speed     | 25–400 %. Keeps the clip's start and source range; stops at the next clip. Pitch is kept.                                                                       |
-| Colour    | Brightness, contrast, saturation (0–200 %). Double-click a slider to reset.                                                                                     |
+| Colour    | Brightness, contrast, saturation (0–200 %), sepia (0–100 %) and hue (±180°). Double-click a slider to reset.                                                    |
 | Fades     | Fade in/out from black and silence.                                                                                                                             |
 | Crossfade | Dissolve from the clip that ends where this one starts, centred on the cut. It needs media beyond the cut on both sides and is shortened if there isn't enough. |
 | Volume    | Gain −60 to +12 dB, or keyframes (added at the playhead) interpolated in dB.                                                                                    |
@@ -74,6 +74,25 @@ Preview and export use the same maths (render segments, envelopes and CSS-filter
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
 format 2 (format 3 adds markers); older builds refuse newer files rather than dropping what they don’t understand.
+
+## Tool rail
+
+The strip on the far left switches the panel next to it between **Media** (the bin) and
+ready-made presets (`src/renderer/src/lib/library.ts`):
+
+| Tab         | Presets                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| Text        | Title, headline, lower third, subtitle, top caption, callout, chapter, the end           |
+| Transitions | Crossfade 0.5/1/2 s, dip to black, fade in, fade out, fade in & out, remove              |
+| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy |
+| Speed       | 0.25× to 4×                                                                              |
+| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                   |
+
+Click a preset to apply it to the selected timeline clips (text is added at the playhead), or
+drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest the cursor. Each
+application is one undo step; clips a preset doesn't suit are skipped. Filter tiles preview on
+the selected clip's thumbnail, and every preset is an ordinary clip setting you can fine-tune in
+the Clip inspector.
 
 ## Projects
 
