@@ -74,7 +74,7 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2 (format 3 adds markers, format 4 logo transitions); older builds refuse newer files rather than dropping what they don’t understand.
+format 2 (format 3 adds markers, format 4 logo transitions and stingers); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Built-in clips
 
@@ -91,7 +91,7 @@ ready-made presets (`src/renderer/src/lib/library.ts`):
 | Tab         | Presets                                                                                  |
 | ----------- | ---------------------------------------------------------------------------------------- |
 | Text        | Title, headline, lower third, subtitle, top caption, callout, chapter, the end           |
-| Transitions | Crossfade 0.5/1/2 s, logo 1/2 s, dip to black, fade in, fade out, fade in & out, remove  |
+| Transitions | Crossfade 0.5/1/2 s, 3D logo, logo 1/2 s, dip to black, fades, remove                    |
 | Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy |
 | Speed       | 0.25× to 4×                                                                              |
 | Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                   |
@@ -101,6 +101,29 @@ drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest
 application is one undo step; clips a preset doesn't suit are skipped. Filter tiles preview on
 the selected clip's thumbnail, and every preset is an ordinary clip setting you can fine-tune in
 the Clip inspector.
+
+## 3D logo transition (stinger)
+
+**3D logo** (Transitions tab, or **3D logo transition in** in the Clip inspector) plays a
+3-second pre-rendered clip over a cut: the Molloy logo spins in from the distance, holds for a
+second while a light sweeps across it and the picture dims, then rushes the camera, covering
+the whole frame at the cut, with its own whoosh-and-hit sound. The new clip starts 2.33 s into
+it, while the frame is covered, and the stinger is snapped to the timeline's frame grid so the
+preview and export switch at the same frame. It plays over all tracks, needs no media beyond the
+cut, and shows as a **3D LOGO** band on the timeline.
+
+Stingers live in `assets/stingers` (installed to `resourcesstingers`) as VP9 WebM with alpha
+and Opus sound, listed in `src/shared/stinger.ts` with their cut point. The 3D logo was
+rendered in Blender from `assets/source/logo-stinger.blend` (scene "Logo Stinger", EEVEE,
+1920×1080, 30 fps, transparent film) with the sound from `assets/source/stinger-sound.mjs`, and encoded with:
+
+```
+ffmpeg -framerate 30 -i f_%04d.png -i whoosh.wav -filter_complex "[0:v]format=rgba,tpad=stop=14:color=black@0,format=yuva420p[v]" -map "[v]" -map 1:a -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 30 -row-mt 1 -auto-alt-ref 0 -c:a libopus -b:a 128k molloy-3d.webm
+```
+
+If you re-render it, measure where the frame is fully covered (alpha 255 everywhere) and set
+`cutUs` to the middle of that span. Export decodes stingers with `libvpx-vp9`, which keeps
+the alpha channel (FFmpeg's built-in VP9 decoder drops it).
 
 ## Logo transition
 

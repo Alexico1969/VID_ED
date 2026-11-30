@@ -406,6 +406,10 @@ describe('effects editing', () => {
     const halves = clipsOnTrack(splitAt(logo, 2 * S, [], ids()).timeline, 'v1');
     expect(halves[0]!.logoInUs).toBe(S);
     expect(halves[1]!.logoInUs).toBeUndefined();
+    const stung = updateClip(t, 'a', { stinger: 'molloy-3d' });
+    const parts = clipsOnTrack(splitAt(stung, 2 * S, [], ids()).timeline, 'v1');
+    expect(parts[0]!.stinger).toBe('molloy-3d');
+    expect(parts[1]!.stinger).toBeUndefined();
     expect(left!.keyframes).toEqual([
       { t: 0, db: 0 },
       { t: 2 * S, db: -20 },

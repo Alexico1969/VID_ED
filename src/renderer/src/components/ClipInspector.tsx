@@ -14,6 +14,7 @@ import type { Clip, ClipColor, TitlePosition } from '@shared/timeline';
 import { formatDuration } from '../lib/format';
 import { formatTimecode, frameAt } from '../lib/timecode';
 import { itemForMedia, useMediaStore } from '../state/media';
+import { useStingerStore } from '../state/stingers';
 import { useTimelineStore } from '../state/timeline';
 
 const secs = (us: number) => Number((us / 1e6).toFixed(2));
@@ -33,6 +34,7 @@ export function ClipInspector({ clip }: { clip: Clip }) {
     (c) => c.trackId === clip.trackId && c.start + c.duration === clip.start,
   );
   const effectiveTransition = transitionHalf(prev, clip) * 2;
+  const stingerReady = useStingerStore((s) => !!clip.stinger && !!s.table[clip.stinger]);
   const color = clip.color ?? NEUTRAL_COLOR;
   const setColor = (k: keyof ClipColor, v: number) =>
     update(clip.id, { color: { ...color, [k]: v } }, `${clip.id}:color:${k}`);
@@ -135,6 +137,21 @@ export function ClipInspector({ clip }: { clip: Clip }) {
         )}
         {visual && (
           <>
+            <div className="field-row">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={clip.stinger === 'molloy-3d'}
+                  onChange={(e) =>
+                    update(clip.id, { stinger: e.target.checked ? 'molloy-3d' : '' })
+                  }
+                />{' '}
+                3D logo transition in
+              </label>
+            </div>
+            {clip.stinger && !stingerReady && (
+              <p className="hint warn">The 3D logo isn’t available in this build.</p>
+            )}
             <SecondsField
               label="Logo in"
               value={clip.logoInUs ?? 0}

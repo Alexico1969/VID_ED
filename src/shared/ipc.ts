@@ -25,6 +25,7 @@ export const IpcChannels = {
   pickMediaFile: 'media:pick-file',
   findSiblings: 'media:find-siblings',
   builtinClips: 'media:builtin-clips',
+  stingers: 'media:stingers',
   openProjectDialog: 'project:open-dialog',
   saveProjectDialog: 'project:save-dialog',
   readProject: 'project:read',
@@ -111,6 +112,8 @@ export interface VideoEdApi {
   pickMediaFile(title: string): Promise<string | null>;
   /** Clips shipped with VideoEd, for one-click use (sorted by name). */
   builtinClips(): Promise<BuiltinClip[]>;
+  /** Stinger files that ship with the app and are present: stinger id → path. */
+  stingers(): Promise<Record<string, string>>;
   /** Files in the same folder as `path` named like `names` (name → path). */
   findSiblings(path: string, names: string[]): Promise<Record<string, string>>;
 

@@ -6,6 +6,7 @@ const api: VideoEdApi = {
   openMediaDialog: () => ipcRenderer.invoke(IpcChannels.openMediaDialog),
   probeMedia: (path) => ipcRenderer.invoke(IpcChannels.probeMedia, path),
   builtinClips: () => ipcRenderer.invoke(IpcChannels.builtinClips),
+  stingers: () => ipcRenderer.invoke(IpcChannels.stingers),
   mediaThumbnail: (id) => ipcRenderer.invoke(IpcChannels.mediaThumbnail, id),
   mediaWaveform: (id) => ipcRenderer.invoke(IpcChannels.mediaWaveform, id),
   ensureProxy: (id) => ipcRenderer.invoke(IpcChannels.ensureProxy, id),

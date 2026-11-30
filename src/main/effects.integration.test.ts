@@ -118,6 +118,29 @@ describe.skipIf(!tools)('effects in real exports', () => {
         'sine=frequency=500:duration=4:sample_rate=48000',
         file('tone.wav'),
       ]),
+      // Stand-in for a stinger: 1 s of half-transparent green VP9 with a 1 kHz tone.
+      runProcess(ffmpeg, [
+        ...q,
+        '-f',
+        'lavfi',
+        '-i',
+        `color=c=0x00ff00:s=${W}x${H}:r=25:d=1,format=rgba,geq=r=0:g=255:b=0:a=128`,
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=1000:duration=1:sample_rate=48000',
+        '-c:v',
+        'libvpx-vp9',
+        '-pix_fmt',
+        'yuva420p',
+        '-auto-alt-ref',
+        '0',
+        '-lossless',
+        '1',
+        '-c:a',
+        'libopus',
+        file('stinger.webm'),
+      ]),
       // Stand-in for an app-rendered logo frame: half-transparent green over the whole frame.
       runProcess(ffmpeg, [
         ...q,
@@ -142,7 +165,7 @@ describe.skipIf(!tools)('effects in real exports', () => {
       ]),
     ]);
     media = new MediaService(join(dir, 'cache'), async () => tools!);
-    for (const n of ['ramp.mp4', 'orange.mp4', 'blue.mp4', 'tone.wav']) {
+    for (const n of ['ramp.mp4', 'orange.mp4', 'blue.mp4', 'tone.wav', 'stinger.webm']) {
       info[n] = await media.probe(file(n));
     }
     exporter = new Exporter(
@@ -181,6 +204,7 @@ describe.skipIf(!tools)('effects in real exports', () => {
     clips: Clip[],
     titles?: ExportRequest['titles'],
     logos?: ExportRequest['logos'],
+    stingers?: ExportRequest['stingers'],
   ) =>
     exporter.run(
       {
@@ -191,6 +215,7 @@ describe.skipIf(!tools)('effects in real exports', () => {
         outputPath: file(name),
         titles,
         logos,
+        stingers,
       },
       () => {},
     );
@@ -320,6 +345,37 @@ describe.skipIf(!tools)('effects in real exports', () => {
     near(f[30]!, [25, 177.5, 100]); // half green over blue (after the cut)
     near(f[39]!, [25, 177.5, 100]);
     near(f[40]!, [50, 100, 200]); // blue, logo gone
+  }, 60_000);
+
+  it('plays a stinger over the cut with its alpha and its sound', async () => {
+    // Cut at 1.2 s, stinger cut point 0.5 s into its 1 s: it starts at 0.7 s, snapped to the
+    // 25 fps grid (0.72 s), so it covers frames 18 to 42.
+    const out = await render(
+      'stinger.mp4',
+      [
+        clip('a', 'orange.mp4', 'v1', 0, 1.2),
+        clip('b', 'blue.mp4', 'v1', 1.2, 1.2, 0, { stinger: 'molloy-3d' }),
+      ],
+      undefined,
+      undefined,
+      {
+        'molloy-3d': {
+          mediaId: info['stinger.webm']!.id,
+          durationUs: info['stinger.webm']!.durationUs!,
+          cutUs: 0.5 * S,
+        },
+      },
+    );
+    const f = await frameRgb(out);
+    const near = (c: Rgb, want: Rgb) =>
+      expect(Math.max(...c.map((v, i) => Math.abs(v - want[i]!)))).toBeLessThan(8);
+    near(f[17]!, [200, 100, 50]); // orange, before the stinger
+    near(f[18]!, [100, 177.5, 25]); // half green over orange (alpha kept)
+    near(f[42]!, [25, 177.5, 100]); // half green over blue
+    near(f[43]!, [50, 100, 200]); // blue, stinger over
+    const a = await samples(out);
+    expect(rms(a, 0.1, 0.6)).toBeLessThan(0.001);
+    expect(rms(a, 0.8, 1.6)).toBeGreaterThan(0.05); // FFmpeg's sine is 1/8 full scale (RMS 0.088)
   }, 60_000);
 
   it('shapes audio with keyframes and fades', async () => {

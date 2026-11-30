@@ -80,6 +80,8 @@ export interface Clip {
   transitionInUs?: Us;
   /** Logo transition centred on this clip's start (see @shared/logoTransition); replaces the crossfade. */
   logoInUs?: Us;
+  /** Stinger played over this clip's start (an id from @shared/stinger); replaces the other transitions. */
+  stinger?: string;
   title?: TitleStyle;
 }
 

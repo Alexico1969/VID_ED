@@ -100,6 +100,7 @@ export function splitClip(c: Clip, cut: Us, rightId: string): [Clip, Clip] {
   delete right.fadeInUs;
   delete right.transitionInUs;
   delete right.logoInUs;
+  delete right.stinger;
   return [left, right];
 }
 
@@ -351,6 +352,7 @@ export type ClipPatch = Partial<
     | 'fadeOutUs'
     | 'transitionInUs'
     | 'logoInUs'
+    | 'stinger'
     | 'title'
     | 'name'
   >
@@ -387,9 +389,12 @@ export function updateClip(tl: Timeline, id: string, patch: ClipPatch): Timeline
     else if (key === 'logoInUs') next[key] = Math.min(v, MAX_LOGO_US);
     else next[key] = key === 'transitionInUs' ? v : Math.min(v, c.duration);
   }
-  // A cut has one transition: setting the logo clears the crossfade, and the other way round.
-  if (next.logoInUs && patch.logoInUs) delete next.transitionInUs;
-  else if (next.transitionInUs && patch.transitionInUs) delete next.logoInUs;
+  if (patch.stinger !== undefined && !patch.stinger) delete next.stinger;
+  // A cut has one transition: setting one (crossfade, logo or stinger) clears the others.
+  const set = (['transitionInUs', 'logoInUs', 'stinger'] as const).find((k) => patch[k] && next[k]);
+  if (set)
+    for (const k of ['transitionInUs', 'logoInUs', 'stinger'] as const)
+      if (k !== set) delete next[k];
   return { ...tl, clips: tl.clips.map((x) => (x.id === id ? next : x)) };
 }
 

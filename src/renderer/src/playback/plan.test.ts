@@ -133,3 +133,26 @@ describe('containRect', () => {
     expect(containRect(1080, 1920, 1920, 1080)).toEqual({ x: 656.25, y: 0, w: 607.5, h: 1080 });
   });
 });
+
+describe('planAt with stingers', () => {
+  it('plays a stinger over every track, preloading it like a clip', () => {
+    const tl: Timeline = {
+      ...emptyTimeline(),
+      clips: [
+        clip('a', 'v1', 0, 4),
+        clip('b', 'v1', 4, 4, 0, { stinger: 'molloy-3d' }),
+        clip('t', 'v2', 3, 2),
+      ],
+    };
+    const table = { 'molloy-3d': { mediaId: 'st', durationUs: 3 * S, cutUs: 2 * S } };
+    expect(planAt(tl, 3.5 * S, undefined, table).layers.map((l) => l.clip.id)).toEqual([
+      'a',
+      't',
+      'stinger:b',
+    ]);
+    expect(planAt(tl, 1 * S, undefined, table).upcoming.map((l) => l.clip.id)).toContain(
+      'stinger:b',
+    );
+    expect(planAt(tl, 3.5 * S).layers.map((l) => l.clip.id)).toEqual(['a', 't']);
+  });
+});

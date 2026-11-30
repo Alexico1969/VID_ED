@@ -3,7 +3,9 @@ import { formatTimecode, frameAt } from '../lib/timecode';
 import { TimelineEngine, type ResolvedSource } from '../playback/engine';
 import { itemForMedia, playbackUrl, useMediaStore } from '../state/media';
 import { usePlaybackStore } from '../state/playback';
+import { isStingerMedia, useStingerStore } from '../state/stingers';
 import { useTimelineStore } from '../state/timeline';
+import { mediaUrl } from '@shared/mediaUrl';
 import { isTypingTarget, useUiStore } from '../state/ui';
 import { frameDuration, timelineEnd } from '../timeline/ops';
 
@@ -11,6 +13,8 @@ import { frameDuration, timelineEnd } from '../timeline/ops';
 const PREVIEW_MAX_EDGE = 1280;
 
 function resolveSource(mediaId: string): ResolvedSource {
+  // Stingers ship with the app and play directly (VP9 with alpha decodes natively).
+  if (isStingerMedia(mediaId)) return { url: mediaUrl(mediaId), message: '' };
   const item = itemForMedia(useMediaStore.getState().items, mediaId);
   if (!item || item.status === 'missing') {
     return { url: null, message: 'Media offline: relink it in the media bin' };
@@ -25,6 +29,7 @@ function resolveSource(mediaId: string): ResolvedSource {
 function createEngine() {
   return new TimelineEngine({
     getTimeline: () => useTimelineStore.getState().timeline,
+    getStingers: () => useStingerStore.getState().table,
     resolve: resolveSource,
     onTick: (t, playing) => {
       if (playing) useTimelineStore.getState().setPlayhead(t);
@@ -66,9 +71,11 @@ export function ProgramMonitor() {
     });
     // Proxies finishing, items loading, etc.
     const unsubMedia = useMediaStore.subscribe(() => engine.requestFrame());
+    const unsubStingers = useStingerStore.subscribe(() => engine.requestFrame());
     return () => {
       unsubTimeline();
       unsubMedia();
+      unsubStingers();
     };
   }, [engine]);
 

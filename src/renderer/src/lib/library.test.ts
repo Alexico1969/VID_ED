@@ -89,6 +89,19 @@ describe('cut transitions', () => {
     expect(get(cleared, 'b').logoInUs).toBeUndefined();
   });
 
+  it('3D logo goes on the cut and replaces the other transitions; Remove clears it', () => {
+    const logo = applyEffect(t, fx('logo-1'), ['b'], ctx, 'start').timeline;
+    const r = applyEffect(logo, fx('stinger-molloy-3d'), ['b'], ctx, 'start').timeline;
+    expect(get(r, 'b')).toMatchObject({ stinger: 'molloy-3d' });
+    expect(get(r, 'b').logoInUs).toBeUndefined();
+    expect(
+      get(applyEffect(r, fx('crossfade-1'), ['b'], ctx, 'start').timeline, 'b').stinger,
+    ).toBeUndefined();
+    expect(
+      get(applyEffect(r, fx('no-transition'), ['b'], ctx).timeline, 'b').stinger,
+    ).toBeUndefined();
+  });
+
   it('logo skips audio clips', () => {
     const a = tl(['s', 'a1', 0, 2, 'audio']);
     expect(applyEffect(a, fx('logo-1'), ['s'], ctx).applied).toBe(0);

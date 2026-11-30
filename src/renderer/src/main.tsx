@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { renderTitles, useExportStore } from './state/export';
 import { renderLogoFrames } from './lib/logoRaster';
+import { useStingerStore } from './state/stingers';
 import { useMediaStore } from './state/media';
 import { usePlaybackStore } from './state/playback';
 import { useProjectStore } from './state/project';
@@ -26,8 +27,11 @@ if (import.meta.env.DEV) {
     useProjectStore,
     renderTitles,
     renderLogoFrames,
+    useStingerStore,
   };
 }
+
+void useStingerStore.getState().load();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');

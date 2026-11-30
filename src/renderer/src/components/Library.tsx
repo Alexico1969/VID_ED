@@ -11,6 +11,7 @@ import {
   type TextPreset,
 } from '../lib/library';
 import { logoUrl } from '../lib/logoRaster';
+import stingerThumb from '../assets/stinger-molloy-3d.jpg';
 import { effectContext, itemForMedia, useMediaStore } from '../state/media';
 import { useTimelineStore } from '../state/timeline';
 import { showOnTimeline, useUiStore, type LibraryDrag } from '../state/ui';
@@ -237,7 +238,12 @@ function EffectTile({ effect, onClick }: { effect: ClipEffect; onClick: () => vo
       onClick={onClick}
     >
       {effect.tab === 'filters' && <FilterPreview color={effect.color!} />}
-      {effect.tab === 'transitions' && <TransitionArt id={effect.id} />}
+      {effect.tab === 'transitions' &&
+        (effect.stinger ? (
+          <img className="tile-photo" src={stingerThumb} alt="" draggable={false} />
+        ) : (
+          <TransitionArt id={effect.id} />
+        ))}
       {effect.tab === 'speed' && <span className="tile-big">{effect.speed}×</span>}
       {effect.tab === 'audio' && <LevelArt id={effect.id} />}
     </Tile>

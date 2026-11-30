@@ -1,5 +1,6 @@
 import { cssFilter, gainAt, opacityAt, speedOf, type Segment } from '@shared/effects';
 import { logoProgress, logoSpans, logoStateAt } from '@shared/logoTransition';
+import type { StingerTable } from '@shared/stinger';
 import type { Timeline, Us } from '@shared/timeline';
 import { drawLogo, logoImage } from '../lib/logoRaster';
 import { titleCanvas } from '../lib/titleRaster';
@@ -24,6 +25,8 @@ export interface ResolvedSource {
 
 export interface EngineDeps {
   getTimeline(): Timeline;
+  /** Stinger media available for playback. */
+  getStingers?(): StingerTable;
   resolve(mediaId: string): ResolvedSource;
   /** Every rendered frame: the time shown and whether playback is running. */
   onTick(timeUs: Us, playing: boolean): void;
@@ -107,7 +110,7 @@ export class TimelineEngine {
 
     // Cue every active segment at its exact source time and wait (briefly) for them to roll,
     // so play() latency doesn't put the sources behind the clock from the first frame.
-    const plan = planAt(tl, this.timeUs);
+    const plan = planAt(tl, this.timeUs, undefined, this.deps.getStingers?.());
     this.reconcile(plan);
     const starts = plan.active.map((seg) => {
       const slot = this.slots.get(seg.clip.id);
@@ -191,7 +194,7 @@ export class TimelineEngine {
       }
     }
 
-    const plan = planAt(tl, this.timeUs);
+    const plan = planAt(tl, this.timeUs, undefined, this.deps.getStingers?.());
     this.reconcile(plan);
     const half = frameDuration(tl.fps) / 2e6;
     for (const seg of plan.active) this.syncActive(seg, half);

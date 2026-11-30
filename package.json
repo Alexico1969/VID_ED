@@ -41,6 +41,10 @@
       {
         "from": "assets/clips",
         "to": "clips"
+      },
+      {
+        "from": "assets/stingers",
+        "to": "stingers"
       }
     ],
     "fileAssociations": [

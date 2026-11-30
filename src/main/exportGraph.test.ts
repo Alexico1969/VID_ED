@@ -11,6 +11,11 @@ const media: Record<string, Partial<MediaInfo>> = {
   mute: { path: 'C:\\mute.mp4', video: {} as MediaInfo['video'], audio: null },
   wav: { path: 'C:\\a.wav', video: null, audio: {} as MediaInfo['audio'] },
   png: { path: 'C:\\p.png', video: {} as MediaInfo['video'], audio: null },
+  st: {
+    path: 'C:\\stinger.webm',
+    video: {} as MediaInfo['video'],
+    audio: {} as MediaInfo['audio'],
+  },
 };
 const lookup = (id: string) => media[id] as MediaInfo | undefined;
 
@@ -170,5 +175,44 @@ describe('buildExport effects', () => {
       '-loop 1 -framerate 30000/1001 -t 1.000000 -i C:\\title.png',
     );
     expect(() => buildExport(req, lookup, 'g', 'o')).toThrow(/was not rendered/);
+  });
+});
+
+describe('buildExport stingers', () => {
+  const stingers = { 'molloy-3d': { mediaId: 'st', durationUs: 3 * S, cutUs: 2 * S } };
+  const clips = [
+    clip('a', 'vid', 'v1', 0, 4),
+    { ...clip('b', 'vid', 'v1', 4, 4), stinger: 'molloy-3d' },
+  ];
+  const plan = build(request(clips, { stingers }));
+
+  it('decodes the stinger with libvpx (for its alpha) from the right point', () => {
+    const at = plan.args.indexOf('C:\\stinger.webm');
+    expect(plan.args.slice(at - 7, at + 1)).toEqual([
+      '-c:v',
+      'libvpx-vp9',
+      '-ss',
+      '0.000000',
+      '-t',
+      '3.000000',
+      '-i',
+      'C:\\stinger.webm',
+    ]);
+  });
+
+  it('lays it over everything at the cut, keeping alpha, and mixes its sound', () => {
+    const lines = plan.graph.split(';\n');
+    const v = lines.find((l) => l.startsWith('[2:v:0]'))!;
+    expect(v).toContain('format=yuva420p');
+    // 4 s − 2 s, snapped to the 29.97 fps grid: frame 60 = 2.002 s.
+    expect(v).toContain('setpts=PTS+2.002000/TB');
+    expect(lines.findIndex((l) => l.includes('[v2]overlay'))).toBeGreaterThan(
+      lines.findIndex((l) => l.includes('[v1]overlay')),
+    );
+    expect(plan.graph).toContain('[2:a:0]atrim=duration=3.000000');
+  });
+
+  it('refuses a stinger it has no media for', () => {
+    expect(() => build(request(clips))).toThrow(/isn't available/);
   });
 });

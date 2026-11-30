@@ -7,6 +7,7 @@ import {
   type Segment,
 } from '@shared/effects';
 import { logoFrames, logoSpans } from '@shared/logoTransition';
+import { stingerDef, stingerSegments, STINGER_TRACK } from '@shared/stinger';
 import { chaptersMetadata, PRESETS, videoArgs, type ExportRequest } from '@shared/export';
 import type { MediaInfo } from '@shared/media';
 import type { Timeline } from '@shared/timeline';
@@ -53,6 +54,13 @@ export function validateExport(
   if (width % 2 || height % 2) throw new Error('Export width and height must be even');
   if (timelineEnd(req.timeline) <= 0) throw new Error('The timeline is empty');
   for (const clip of req.timeline.clips) {
+    if (clip.stinger) {
+      const s = req.stingers?.[clip.stinger];
+      if (!s || !lookup(s.mediaId)) {
+        const label = stingerDef(clip.stinger)?.label ?? clip.stinger;
+        throw new Error(`The ${label} transition on "${clip.name}" isn't available in this build`);
+      }
+    }
     if (clip.kind === 'title') {
       if (!titlePath(clip.id)) throw new Error(`Title "${clip.name}" was not rendered`);
     } else if (!lookup(clip.mediaId)) {
@@ -95,7 +103,8 @@ export function buildExport(
   const preset = PRESETS[req.presetId];
   const durationUs = timelineEnd(tl);
   const rate = `${tl.fps.num}/${tl.fps.den}`;
-  const segs = segments(tl);
+  const stung = stingerSegments(tl, req.stingers);
+  const segs = [...segments(tl), ...stung];
 
   const inputs: string[] = [];
   const chains: string[] = [];
@@ -130,7 +139,17 @@ export function buildExport(
       );
     } else {
       const span = dur * speedOf(clip);
-      inputs.push('-ss', sec(seg.srcStart), '-t', sec(span), '-i', lookup(clip.mediaId)!.path);
+      // Stingers are VP9 with alpha; only libvpx decodes the alpha channel.
+      const decoder = clip.trackId === STINGER_TRACK ? ['-c:v', 'libvpx-vp9'] : [];
+      inputs.push(
+        ...decoder,
+        '-ss',
+        sec(seg.srcStart),
+        '-t',
+        sec(span),
+        '-i',
+        lookup(clip.mediaId)!.path,
+      );
     }
     inputOf.set(clip.id, index);
     return index++;
@@ -141,7 +160,10 @@ export function buildExport(
     .filter((t) => t.kind === 'video')
     .map((t) => t.id)
     .reverse();
-  const layers = videoTracks.flatMap((id) => segs.filter((s) => s.clip.trackId === id));
+  // Stingers go over everything.
+  const layers = [...videoTracks, STINGER_TRACK].flatMap((id) =>
+    segs.filter((s) => s.clip.trackId === id),
+  );
   let last = 'base';
   layers.forEach((seg, n) => {
     const { clip } = seg;
@@ -158,6 +180,7 @@ export function buildExport(
       `scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
       'setsar=1',
       ...colorFilters(clip.color).map((f) => (f === 'format=gbrp' ? 'format=rgba' : f)),
+      ...(clip.trackId === STINGER_TRACK ? ['format=yuva420p'] : []),
     ];
     if (seg.videoIn > 0 || seg.videoOut > 0) {
       steps.push('format=yuva420p');

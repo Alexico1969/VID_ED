@@ -3,6 +3,7 @@ import { gpuEncoderName, sizeOptions, type EncoderId, type PresetId } from '@sha
 import type { Timeline } from '@shared/timeline';
 import { errorMessage } from '../lib/format';
 import { renderLogoFrames } from '../lib/logoRaster';
+import { useStingerStore } from './stingers';
 import { titlePng } from '../lib/titleRaster';
 import { usePlaybackStore } from './playback';
 import { useTimelineStore } from './timeline';
@@ -87,6 +88,7 @@ export const useExportStore = create<ExportState>()((set, get) => ({
         outputPath,
         titles: await renderTitles(timeline),
         logos: await renderLogoFrames(timeline, size.width, size.height),
+        stingers: useStingerStore.getState().table,
         encoder: gpuEncoderName(presetId, encoder) ? encoder : 'software',
       });
       set({ status: 'done', progress: 1, outputPath: written, finishedAt: Date.now() });

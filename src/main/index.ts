@@ -7,7 +7,7 @@ import { MEDIA_EXTENSIONS } from '@shared/media';
 import { PROJECT_EXTENSION } from '@shared/project';
 import { probeGpuEncoders } from './encoders';
 import { Exporter } from './exporter';
-import { listBuiltinClips } from './builtinClips';
+import { listBuiltinClips, listStingers } from './builtinClips';
 import { detectFfmpeg, setBundledFfmpegDir } from './ffmpeg';
 import { MediaService, type Tools } from './media';
 import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
@@ -108,6 +108,13 @@ function registerIpc(media: MediaService): void {
       app.isPackaged
         ? join(process.resourcesPath, 'clips')
         : join(app.getAppPath(), 'assets', 'clips'),
+    ),
+  );
+  ipcMain.handle(IpcChannels.stingers, () =>
+    listStingers(
+      app.isPackaged
+        ? join(process.resourcesPath, 'stingers')
+        : join(app.getAppPath(), 'assets', 'stingers'),
     ),
   );
   ipcMain.handle(IpcChannels.mediaThumbnail, (_e, id: string) => media.thumbnail(id));

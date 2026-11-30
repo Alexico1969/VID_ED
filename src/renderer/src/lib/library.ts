@@ -90,6 +90,8 @@ export interface ClipEffect {
   color?: ClipColor;
   /** Speed presets. */
   speed?: number;
+  /** Stinger transitions: the stinger id. */
+  stinger?: string;
   /** Transitions that act on a cut between two clips rather than on one clip. */
   cut?: boolean;
   accepts(clip: Clip, tl: Timeline, ctx: EffectContext): boolean;
@@ -156,6 +158,23 @@ function logo(seconds: number): ClipEffect {
   };
 }
 
+/** A stinger (pre-rendered 3D clip) over the cut, or over the clip's own start when nothing touches it. */
+function stinger(id: string, label: string): ClipEffect {
+  return {
+    id: `stinger-${id}`,
+    tab: 'transitions',
+    label,
+    hint: 'The 3D logo flies in, holds, and rushes the camera to hide the cut, with sound (replaces other transitions).',
+    cut: true,
+    stinger: id,
+    accepts: visual,
+    apply(tl, c, side) {
+      const target = cutFor(tl, c, side)?.in ?? c;
+      return updateClip(tl, target.id, { stinger: id });
+    },
+  };
+}
+
 function fade(id: string, label: string, hint: string, inS: number, outS: number): ClipEffect {
   return {
     id,
@@ -217,6 +236,7 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
   crossfade(0.5),
   crossfade(1),
   crossfade(2),
+  stinger('molloy-3d', '3D logo'),
   logo(1),
   logo(2),
   {
@@ -240,10 +260,16 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
     id: 'no-transition',
     tab: 'transitions',
     label: 'Remove',
-    hint: 'Clears the clip’s fades, crossfade and logo transition.',
-    accepts: (c) => !!(c.fadeInUs || c.fadeOutUs || c.transitionInUs || c.logoInUs),
+    hint: 'Clears the clip’s fades, crossfade and logo transitions.',
+    accepts: (c) => !!(c.fadeInUs || c.fadeOutUs || c.transitionInUs || c.logoInUs || c.stinger),
     apply: (tl, c) =>
-      updateClip(tl, c.id, { fadeInUs: 0, fadeOutUs: 0, transitionInUs: 0, logoInUs: 0 }),
+      updateClip(tl, c.id, {
+        fadeInUs: 0,
+        fadeOutUs: 0,
+        transitionInUs: 0,
+        logoInUs: 0,
+        stinger: '',
+      }),
   },
 
   // Filters

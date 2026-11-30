@@ -1,4 +1,5 @@
 import { segments, segmentSourceTime, speedOf, type Segment } from '@shared/effects';
+import { stingerSegments, type StingerTable } from '@shared/stinger';
 import type { Timeline, Us } from '@shared/timeline';
 
 /** How far ahead clips get a media element and are pre-seeked to their in point. */
@@ -15,8 +16,14 @@ export interface FramePlan {
   layers: Segment[];
 }
 
-export function planAt(tl: Timeline, t: Us, preroll = PREROLL_US): FramePlan {
-  const all = segments(tl);
+export function planAt(
+  tl: Timeline,
+  t: Us,
+  preroll = PREROLL_US,
+  stingers?: StingerTable,
+): FramePlan {
+  const stung = stingerSegments(tl, stingers);
+  const all = [...segments(tl), ...stung];
   const active = all.filter((s) => s.start <= t && t < s.end);
   const upcoming = all.filter((s) => s.start > t && s.start <= t + preroll);
   // Tracks are listed top-first; draw bottom-first so higher tracks cover lower ones. Within a
@@ -28,6 +35,8 @@ export function planAt(tl: Timeline, t: Us, preroll = PREROLL_US): FramePlan {
   const layers = videoTracks.flatMap((id) =>
     active.filter((s) => s.clip.trackId === id).sort((a, b) => a.start - b.start),
   );
+  // Stingers play over everything.
+  layers.push(...stung.filter((s) => s.start <= t && t < s.end));
   return { active, upcoming, layers };
 }
 

@@ -1,5 +1,6 @@
 import type { Waveform } from '@shared/media';
 import { logoDuration } from '@shared/logoTransition';
+import { stingerWindow } from '@shared/stinger';
 import type { Clip, Timeline, Us } from '@shared/timeline';
 import { dbAt, MAX_DB, MIN_DB, speedOf } from '@shared/effects';
 import { formatTimecode, frameAt } from '../lib/timecode';
@@ -77,6 +78,10 @@ export function drawTimeline(
   for (const clip of s.timeline.clips) {
     const row = rowById.get(clip.trackId);
     if (row) drawClip(ctx, clip, row, s, width);
+  }
+  for (const clip of s.timeline.clips) {
+    const row = rowById.get(clip.trackId);
+    if (row) drawTransitions(ctx, clip, row, s);
   }
 
   if (s.ghost) {
@@ -276,6 +281,35 @@ function drawClip(
   ctx.roundRect(x0 + 0.5, y + 0.5, w - 1, h - 1, 3);
   ctx.stroke();
   ctx.lineWidth = 1;
+}
+
+/**
+ * Transition markers (stinger and logo bands, crossfade bow-tie), drawn after every clip so
+ * the parts that reach over a neighbouring clip aren't covered by it.
+ */
+function drawTransitions(ctx: CanvasRenderingContext2D, clip: Clip, row: Row, s: DrawState) {
+  const x0 = timeToX(clip.start, s.view);
+  const y = row.y + 2;
+  const h = row.height - 5;
+  // Stinger: a band over its whole window, the cut marked where the new clip starts.
+  const sw = stingerWindow(clip);
+  if (sw) {
+    const px = (us: Us) => x0 + ((us - clip.start) / 1e6) * s.view.pxPerSec;
+    const a = px(sw.start);
+    const b = px(sw.end);
+    ctx.fillStyle = 'rgb(76 125 190 / 90%)';
+    ctx.beginPath();
+    ctx.roundRect(a, y + h - 12, b - a, 10, 3);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x0 - 0.5, y + h - 13, 1, 12);
+    if (b - a > 44) {
+      ctx.font = '600 9px system-ui, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('3D LOGO', (a + x0) / 2, y + h - 3.5);
+      ctx.textAlign = 'start';
+    }
+  }
 
   // Logo transition: a logo-blue band along the bottom, across the cut (half on each side).
   const lg = ((logoDuration(clip) / 1e6) * s.view.pxPerSec) / 2;

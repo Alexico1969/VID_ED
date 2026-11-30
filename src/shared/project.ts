@@ -156,6 +156,11 @@ function validateEffects(c: Json, w: string) {
   for (const k of ['fadeInUs', 'fadeOutUs', 'transitionInUs', 'logoInUs']) {
     if (c[k] !== undefined) int(c[k], `${w}.${k}`);
   }
+  if (
+    c['stinger'] !== undefined &&
+    (typeof c['stinger'] !== 'string' || !/^[a-z0-9-]{1,40}$/.test(c['stinger']))
+  )
+    fail(`${w}.stinger`, 'is not a stinger id');
   if (c['color'] !== undefined) {
     const col = c['color'];
     if (!isObj(col)) fail(`${w}.color`, 'must be an object');
@@ -201,7 +206,7 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   (p) => ({ ...p, version: 2 }),
   // 2 → 3: timeline markers. Optional, so again only the version changes.
   (p) => ({ ...p, version: 3 }),
-  // 3 → 4: logo transitions (`logoInUs`). Optional; only the version changes.
+  // 3 → 4: logo transitions (`logoInUs`) and stingers (`stinger`). Optional; only the version changes.
   (p) => ({ ...p, version: 4 }),
 ];
 

@@ -1,4 +1,5 @@
 import type { Timeline } from './timeline';
+import type { StingerTable } from './stinger';
 
 export type PresetId = 'h264' | 'hevc' | 'prores';
 
@@ -157,6 +158,8 @@ export interface ExportRequest {
    * they cover and one PNG per frame from there.
    */
   logos?: Record<string, { first: number; frames: Uint8Array[] }>;
+  /** Stinger media the timeline's stingers use (see @shared/stinger). */
+  stingers?: StingerTable;
   /** Video encoder; defaults to software. */
   encoder?: EncoderId;
 }
