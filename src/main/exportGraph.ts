@@ -6,6 +6,7 @@ import {
   volumeExpression,
   type Segment,
 } from '@shared/effects';
+import { logoFrames, logoSpans } from '@shared/logoTransition';
 import { chaptersMetadata, PRESETS, videoArgs, type ExportRequest } from '@shared/export';
 import type { MediaInfo } from '@shared/media';
 import type { Timeline } from '@shared/timeline';
@@ -24,6 +25,15 @@ export interface ExportPlan {
 }
 
 const sec = (us: number) => (us / 1e6).toFixed(6);
+
+/** A rendered logo transition on disk: an image-sequence pattern and its frames. */
+export interface LogoInput {
+  /** FFmpeg image-sequence pattern, numbered from 0 (e.g. `logo-0-%05d.png`). */
+  pattern: string;
+  /** First sequence frame it covers. */
+  first: number;
+  count: number;
+}
 const timelineEnd = (tl: Timeline) => Math.max(0, ...tl.clips.map((c) => c.start + c.duration));
 
 /**
@@ -73,8 +83,14 @@ export function buildExport(
   titlePath: (clipId: string) => string | undefined = () => undefined,
   /** Where the chapters metadata (if any) will be written. */
   metadataPath?: string,
+  logoInput: (clipId: string) => LogoInput | undefined = () => undefined,
 ): ExportPlan {
   validateExport(req, lookup, titlePath);
+  for (const span of logoSpans(req.timeline)) {
+    if (logoFrames(span, req.timeline.fps).count > 0 && !logoInput(span.clip.id)) {
+      throw new Error(`The logo transition on "${span.clip.name}" was not rendered`);
+    }
+  }
   const { timeline: tl, width: W, height: H } = req;
   const preset = PRESETS[req.presetId];
   const durationUs = timelineEnd(tl);
@@ -154,6 +170,19 @@ export function buildExport(
     chains.push(steps.join(',') + `[v${n}]`);
     chains.push(`[${last}][v${n}]overlay=x=(W-w)/2:y=(H-h)/2:eof_action=pass[o${n}]`);
     last = `o${n}`;
+  });
+  // Logo transitions: full-frame RGBA frames rendered by the app, over everything.
+  logoSpans(tl).forEach((span, n) => {
+    const logo = logoInput(span.clip.id);
+    if (!logo || logo.count === 0) return;
+    inputs.push('-framerate', rate, '-start_number', '0', '-i', logo.pattern);
+    const at = (logo.first * tl.fps.den) / tl.fps.num;
+    chains.push(
+      `[${index}:v:0]format=rgba,setsar=1,setpts=PTS-STARTPTS+${at.toFixed(6)}/TB[lg${n}]`,
+    );
+    chains.push(`[${last}][lg${n}]overlay=x=0:y=0:eof_action=pass[lo${n}]`);
+    last = `lo${n}`;
+    index++;
   });
   chains.push(`[${last}]null[vout]`);
 

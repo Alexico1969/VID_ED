@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { renderTitles, useExportStore } from './state/export';
+import { renderLogoFrames } from './lib/logoRaster';
 import { useMediaStore } from './state/media';
 import { usePlaybackStore } from './state/playback';
 import { useProjectStore } from './state/project';
@@ -24,6 +25,7 @@ if (import.meta.env.DEV) {
     useExportStore,
     useProjectStore,
     renderTitles,
+    renderLogoFrames,
   };
 }
 

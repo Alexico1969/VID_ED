@@ -152,6 +152,11 @@ export interface ExportRequest {
   outputPath: string;
   /** Title clips rendered by the app at sequence size: clip id → PNG bytes. */
   titles?: Record<string, Uint8Array>;
+  /**
+   * Logo transitions rendered by the app at the output size: clip id → the first sequence frame
+   * they cover and one PNG per frame from there.
+   */
+  logos?: Record<string, { first: number; frames: Uint8Array[] }>;
   /** Video encoder; defaults to software. */
   encoder?: EncoderId;
 }

@@ -389,6 +389,7 @@ describe('effects editing', () => {
       fadeInUs: S,
       fadeOutUs: S,
       transitionInUs: S,
+      logoInUs: 0,
       keyframes: [
         { t: 0, db: 0 },
         { t: 4 * S, db: -40 },
@@ -401,6 +402,10 @@ describe('effects editing', () => {
     expect(right).toMatchObject({ fadeOutUs: S });
     expect(right!.fadeInUs).toBeUndefined();
     expect(right!.transitionInUs).toBeUndefined();
+    const logo = updateClip(t, 'a', { logoInUs: S });
+    const halves = clipsOnTrack(splitAt(logo, 2 * S, [], ids()).timeline, 'v1');
+    expect(halves[0]!.logoInUs).toBe(S);
+    expect(halves[1]!.logoInUs).toBeUndefined();
     expect(left!.keyframes).toEqual([
       { t: 0, db: 0 },
       { t: 2 * S, db: -20 },

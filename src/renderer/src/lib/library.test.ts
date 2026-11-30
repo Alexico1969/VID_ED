@@ -75,6 +75,25 @@ describe('cut transitions', () => {
     expect(get(r.timeline, 'b').transitionInUs).toBeUndefined();
   });
 
+  it('logo goes on the cut, replaces a crossfade, and works on a clip with no neighbour', () => {
+    const xf = applyEffect(t, fx('crossfade-1'), ['b'], ctx, 'start').timeline;
+    const r = applyEffect(xf, fx('logo-2'), ['b'], ctx, 'start');
+    expect(get(r.timeline, 'b')).toMatchObject({ logoInUs: 2 * S });
+    expect(get(r.timeline, 'b').transitionInUs).toBeUndefined();
+    expect(get(applyEffect(t, fx('logo-1'), ['b'], ctx, 'end').timeline, 'c').logoInUs).toBe(S);
+    expect(get(applyEffect(t, fx('logo-1'), ['lone'], ctx).timeline, 'lone').logoInUs).toBe(S);
+    // A crossfade set afterwards replaces the logo; Remove clears it.
+    const back = applyEffect(r.timeline, fx('crossfade-1'), ['b'], ctx, 'start').timeline;
+    expect(get(back, 'b').logoInUs).toBeUndefined();
+    const cleared = applyEffect(r.timeline, fx('no-transition'), ['b'], ctx).timeline;
+    expect(get(cleared, 'b').logoInUs).toBeUndefined();
+  });
+
+  it('logo skips audio clips', () => {
+    const a = tl(['s', 'a1', 0, 2, 'audio']);
+    expect(applyEffect(a, fx('logo-1'), ['s'], ctx).applied).toBe(0);
+  });
+
   it('dip to black fades out one side and in the other', () => {
     const r = applyEffect(t, fx('dip-black'), ['a'], ctx);
     expect(get(r.timeline, 'a').fadeOutUs).toBe(0.5 * S);

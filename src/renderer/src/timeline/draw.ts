@@ -1,4 +1,5 @@
 import type { Waveform } from '@shared/media';
+import { logoDuration } from '@shared/logoTransition';
 import type { Clip, Timeline, Us } from '@shared/timeline';
 import { dbAt, MAX_DB, MIN_DB, speedOf } from '@shared/effects';
 import { formatTimecode, frameAt } from '../lib/timecode';
@@ -275,6 +276,22 @@ function drawClip(
   ctx.roundRect(x0 + 0.5, y + 0.5, w - 1, h - 1, 3);
   ctx.stroke();
   ctx.lineWidth = 1;
+
+  // Logo transition: a logo-blue band along the bottom, across the cut (half on each side).
+  const lg = ((logoDuration(clip) / 1e6) * s.view.pxPerSec) / 2;
+  if (lg > 1) {
+    ctx.fillStyle = 'rgb(121 168 188 / 85%)';
+    ctx.beginPath();
+    ctx.roundRect(x0 - lg, y + h - 12, lg * 2, 10, 3);
+    ctx.fill();
+    if (lg * 2 > 34) {
+      ctx.fillStyle = '#0d1b24';
+      ctx.font = '600 9px system-ui, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LOGO', x0, y + h - 3.5);
+      ctx.textAlign = 'start';
+    }
+  }
 
   // Crossfade: a bow-tie centred on the cut, drawn outside the clip's clipping so it
   // spans both clips.

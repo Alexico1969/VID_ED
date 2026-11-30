@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { PRESETS, type ExportRequest } from '@shared/export';
 import type { MediaInfo } from '@shared/media';
-import { buildExport } from './exportGraph';
+import { buildExport, type LogoInput } from './exportGraph';
 import { runProcess } from './process';
 import { ProgressParser } from './proxy';
 
@@ -48,6 +48,19 @@ export class Exporter {
         await writeFile(file, png);
         titleFiles.set(clipId, file);
       }
+      // Logo transitions arrive as numbered PNG frames; FFmpeg reads each as an image sequence.
+      const logoFiles = new Map<string, LogoInput>();
+      for (const [clipId, logo] of Object.entries(req.logos ?? {})) {
+        const n = logoFiles.size;
+        for (const [k, png] of logo.frames.entries()) {
+          await writeFile(join(work, `logo-${n}-${String(k).padStart(5, '0')}.png`), png);
+        }
+        logoFiles.set(clipId, {
+          pattern: join(work, `logo-${n}-%05d.png`),
+          first: logo.first,
+          count: logo.frames.length,
+        });
+      }
       const metadataPath = join(work, 'chapters.txt');
       const plan = buildExport(
         req,
@@ -56,6 +69,7 @@ export class Exporter {
         partPath,
         (id) => titleFiles.get(id),
         metadataPath,
+        (id) => logoFiles.get(id),
       );
       await writeFile(graphPath, plan.graph, 'utf8');
       if (plan.metadata) await writeFile(metadataPath, plan.metadata, 'utf8');

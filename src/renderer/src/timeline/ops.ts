@@ -8,6 +8,7 @@
 import type { MediaKind, Rational } from '@shared/media';
 import type { Clip, Marker, Timeline, TitleStyle, Track, TrackKind, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
+import { MAX_LOGO_US } from '@shared/logoTransition';
 import {
   clamp,
   cropKeyframes,
@@ -98,6 +99,7 @@ export function splitClip(c: Clip, cut: Us, rightId: string): [Clip, Clip] {
   const right = { ...trimHead(c, cut), id: rightId };
   delete right.fadeInUs;
   delete right.transitionInUs;
+  delete right.logoInUs;
   return [left, right];
 }
 
@@ -348,6 +350,7 @@ export type ClipPatch = Partial<
     | 'fadeInUs'
     | 'fadeOutUs'
     | 'transitionInUs'
+    | 'logoInUs'
     | 'title'
     | 'name'
   >
@@ -377,12 +380,16 @@ export function updateClip(tl: Timeline, id: string, patch: ClipPatch): Timeline
     if (hue) next.color.hue = hue;
     if (isNeutralColor(next.color)) delete next.color;
   }
-  for (const key of ['fadeInUs', 'fadeOutUs', 'transitionInUs'] as const) {
+  for (const key of ['fadeInUs', 'fadeOutUs', 'transitionInUs', 'logoInUs'] as const) {
     if (patch[key] === undefined) continue;
     const v = Math.max(0, Math.round(patch[key]!));
     if (v === 0) delete next[key];
+    else if (key === 'logoInUs') next[key] = Math.min(v, MAX_LOGO_US);
     else next[key] = key === 'transitionInUs' ? v : Math.min(v, c.duration);
   }
+  // A cut has one transition: setting the logo clears the crossfade, and the other way round.
+  if (next.logoInUs && patch.logoInUs) delete next.transitionInUs;
+  else if (next.transitionInUs && patch.transitionInUs) delete next.logoInUs;
   return { ...tl, clips: tl.clips.map((x) => (x.id === id ? next : x)) };
 }
 

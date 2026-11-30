@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { gpuEncoderName, sizeOptions, type EncoderId, type PresetId } from '@shared/export';
 import type { Timeline } from '@shared/timeline';
 import { errorMessage } from '../lib/format';
+import { renderLogoFrames } from '../lib/logoRaster';
 import { titlePng } from '../lib/titleRaster';
 import { usePlaybackStore } from './playback';
 import { useTimelineStore } from './timeline';
@@ -85,6 +86,7 @@ export const useExportStore = create<ExportState>()((set, get) => ({
         height: size.height,
         outputPath,
         titles: await renderTitles(timeline),
+        logos: await renderLogoFrames(timeline, size.width, size.height),
         encoder: gpuEncoderName(presetId, encoder) ? encoder : 'software',
       });
       set({ status: 'done', progress: 1, outputPath: written, finishedAt: Date.now() });

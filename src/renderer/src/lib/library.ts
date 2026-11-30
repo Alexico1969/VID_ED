@@ -137,6 +137,25 @@ function crossfade(seconds: number): ClipEffect {
   };
 }
 
+/**
+ * The logo transition goes on a cut (on the incoming clip), or on the clip's own start when
+ * nothing touches it there: it needs no media beyond the cut, so it also works as an intro.
+ */
+function logo(seconds: number): ClipEffect {
+  return {
+    id: `logo-${seconds}`,
+    tab: 'transitions',
+    label: `Logo ${seconds} s`,
+    hint: 'The Molloy logo zooms in over the cut, dipping through black (replaces a crossfade).',
+    cut: true,
+    accepts: visual,
+    apply(tl, c, side) {
+      const target = cutFor(tl, c, side)?.in ?? c;
+      return updateClip(tl, target.id, { logoInUs: seconds * S });
+    },
+  };
+}
+
 function fade(id: string, label: string, hint: string, inS: number, outS: number): ClipEffect {
   return {
     id,
@@ -198,6 +217,8 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
   crossfade(0.5),
   crossfade(1),
   crossfade(2),
+  logo(1),
+  logo(2),
   {
     id: 'dip-black',
     tab: 'transitions',
@@ -219,9 +240,10 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
     id: 'no-transition',
     tab: 'transitions',
     label: 'Remove',
-    hint: 'Clears the clip’s fades and its crossfade.',
-    accepts: (c) => !!(c.fadeInUs || c.fadeOutUs || c.transitionInUs),
-    apply: (tl, c) => updateClip(tl, c.id, { fadeInUs: 0, fadeOutUs: 0, transitionInUs: 0 }),
+    hint: 'Clears the clip’s fades, crossfade and logo transition.',
+    accepts: (c) => !!(c.fadeInUs || c.fadeOutUs || c.transitionInUs || c.logoInUs),
+    apply: (tl, c) =>
+      updateClip(tl, c.id, { fadeInUs: 0, fadeOutUs: 0, transitionInUs: 0, logoInUs: 0 }),
   },
 
   // Filters

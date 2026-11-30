@@ -78,6 +78,8 @@ export interface Clip {
   fadeOutUs?: Us;
   /** Crossfade from the clip that ends where this one starts (same track), centred on the cut. */
   transitionInUs?: Us;
+  /** Logo transition centred on this clip's start (see @shared/logoTransition); replaces the crossfade. */
+  logoInUs?: Us;
   title?: TitleStyle;
 }
 

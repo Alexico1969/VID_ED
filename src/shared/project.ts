@@ -2,7 +2,7 @@ import type { MediaKind } from './media';
 import type { Timeline } from './timeline';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 3;
+export const PROJECT_VERSION = 4;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -153,7 +153,7 @@ function validateTitle(t: unknown, w: string) {
 function validateEffects(c: Json, w: string) {
   if (c['speed'] !== undefined) num(c['speed'], `${w}.speed`, 0.25, 4);
   if (c['gainDb'] !== undefined) num(c['gainDb'], `${w}.gainDb`, -60, 12);
-  for (const k of ['fadeInUs', 'fadeOutUs', 'transitionInUs']) {
+  for (const k of ['fadeInUs', 'fadeOutUs', 'transitionInUs', 'logoInUs']) {
     if (c[k] !== undefined) int(c[k], `${w}.${k}`);
   }
   if (c['color'] !== undefined) {
@@ -201,6 +201,8 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   (p) => ({ ...p, version: 2 }),
   // 2 → 3: timeline markers. Optional, so again only the version changes.
   (p) => ({ ...p, version: 3 }),
+  // 3 → 4: logo transitions (`logoInUs`). Optional; only the version changes.
+  (p) => ({ ...p, version: 4 }),
 ];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */

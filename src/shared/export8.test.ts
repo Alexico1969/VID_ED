@@ -65,7 +65,7 @@ describe('project format 3', () => {
     expect(parseProject(serializeProject(base())).timeline.markers).toEqual([
       { id: 'm', t: 1000, label: 'A' },
     ]);
-    expect(parseProject(JSON.stringify({ ...base(), version: 2 })).version).toBe(3);
+    expect(parseProject(JSON.stringify({ ...base(), version: 2 })).version).toBe(PROJECT_VERSION);
   });
 
   it('validates markers', () => {

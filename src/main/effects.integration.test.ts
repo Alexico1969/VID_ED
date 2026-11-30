@@ -118,6 +118,17 @@ describe.skipIf(!tools)('effects in real exports', () => {
         'sine=frequency=500:duration=4:sample_rate=48000',
         file('tone.wav'),
       ]),
+      // Stand-in for an app-rendered logo frame: half-transparent green over the whole frame.
+      runProcess(ffmpeg, [
+        ...q,
+        '-f',
+        'lavfi',
+        '-i',
+        `color=c=0x00ff00:s=${W}x${H},format=rgba,geq=r=0:g=255:b=0:a=128`,
+        '-frames:v',
+        '1',
+        file('logo.png'),
+      ]),
       // Stand-in for an app-rendered title: an opaque white box with a transparent border.
       runProcess(ffmpeg, [
         ...q,
@@ -165,7 +176,12 @@ describe.skipIf(!tools)('effects in real exports', () => {
     ...extra,
   });
 
-  const render = (name: string, clips: Clip[], titles?: ExportRequest['titles']) =>
+  const render = (
+    name: string,
+    clips: Clip[],
+    titles?: ExportRequest['titles'],
+    logos?: ExportRequest['logos'],
+  ) =>
     exporter.run(
       {
         timeline: { ...emptyTimeline(), fps: FPS, width: W, height: H, clips },
@@ -174,6 +190,7 @@ describe.skipIf(!tools)('effects in real exports', () => {
         height: H,
         outputPath: file(name),
         titles,
+        logos,
       },
       () => {},
     );
@@ -281,6 +298,28 @@ describe.skipIf(!tools)('effects in real exports', () => {
     expect(Math.abs(f[10]![0] - fullR / 2)).toBeLessThan(6); // half way through the fade
     // The title's white box covers a quarter of the frame (160×120 of 320×240).
     expect(Math.abs(f[30]![0] - (0.25 * 255 + 0.75 * fullR))).toBeLessThan(6);
+  }, 60_000);
+
+  it('lays logo-transition frames over the cut, frame for frame', async () => {
+    const png = new Uint8Array(await readFile(file('logo.png')));
+    // A cut at 1.2 s with a 0.8 s logo: frames 20–39 at 25 fps (0.8 s to 1.6 s).
+    const out = await render(
+      'logo.mp4',
+      [
+        clip('a', 'orange.mp4', 'v1', 0, 1.2),
+        clip('b', 'blue.mp4', 'v1', 1.2, 1.2, 0, { logoInUs: 0.8 * S }),
+      ],
+      undefined,
+      { b: { first: 20, frames: Array.from({ length: 20 }, () => png) } },
+    );
+    const f = await frameRgb(out);
+    const near = (c: Rgb, want: Rgb) =>
+      expect(Math.max(...c.map((v, i) => Math.abs(v - want[i]!)))).toBeLessThan(6);
+    near(f[19]!, [200, 100, 50]); // orange, before the logo
+    near(f[20]!, [100, 177.5, 25]); // half green over orange
+    near(f[30]!, [25, 177.5, 100]); // half green over blue (after the cut)
+    near(f[39]!, [25, 177.5, 100]);
+    near(f[40]!, [50, 100, 200]); // blue, logo gone
   }, 60_000);
 
   it('shapes audio with keyframes and fades', async () => {

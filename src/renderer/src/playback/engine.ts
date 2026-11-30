@@ -1,5 +1,7 @@
 import { cssFilter, gainAt, opacityAt, speedOf, type Segment } from '@shared/effects';
+import { logoProgress, logoSpans, logoStateAt } from '@shared/logoTransition';
 import type { Timeline, Us } from '@shared/timeline';
+import { drawLogo, logoImage } from '../lib/logoRaster';
 import { titleCanvas } from '../lib/titleRaster';
 import { frameDuration, timelineEnd } from '../timeline/ops';
 import {
@@ -470,6 +472,17 @@ export class TimelineEngine {
         }
       }
       ctx.restore();
+    }
+
+    // Logo transitions go over everything, like the export.
+    const spans = logoSpans(tl).filter((s) => s.start <= this.timeUs && this.timeUs < s.end);
+    if (spans.length > 0) {
+      const img = logoImage(() => this.requestFrame());
+      if (img) {
+        for (const span of spans) {
+          drawLogo(ctx, img, W, H, logoStateAt(logoProgress(span, this.timeUs)));
+        }
+      }
     }
   }
 

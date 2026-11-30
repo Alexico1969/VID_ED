@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { MAX_LOGO_US } from '@shared/logoTransition';
 import {
   dbAt,
   MAX_DB,
@@ -131,6 +132,22 @@ export function ClipInspector({ clip }: { clip: Clip }) {
           </>
         ) : (
           <p className="hint">Crossfades need a clip ending exactly where this one starts.</p>
+        )}
+        {visual && (
+          <>
+            <SecondsField
+              label="Logo in"
+              value={clip.logoInUs ?? 0}
+              max={Math.min(MAX_LOGO_US, clip.duration * 2)}
+              onChange={(us) => update(clip.id, { logoInUs: us })}
+            />
+            {(clip.logoInUs ?? 0) > 0 && (
+              <p className="hint">
+                The logo zooms over this clip’s start, dipping through black. Setting a crossfade
+                replaces it.
+              </p>
+            )}
+          </>
         )}
       </Section>
 

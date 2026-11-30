@@ -67,13 +67,14 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 | Colour    | Brightness, contrast, saturation (0–200 %), sepia (0–100 %) and hue (±180°). Double-click a slider to reset.                                                    |
 | Fades     | Fade in/out from black and silence.                                                                                                                             |
 | Crossfade | Dissolve from the clip that ends where this one starts, centred on the cut. It needs media beyond the cut on both sides and is shortened if there isn't enough. |
+| Logo      | **Logo in**: the Molloy logo zooms over the clip's start, dipping through black (see below). Replaces a crossfade.                                              |
 | Volume    | Gain −60 to +12 dB, or keyframes (added at the playhead) interpolated in dB.                                                                                    |
 | Titles    | **+ Title** (or T) adds one at the playhead on the top video track: text, size, colour, position, bold, background box.                                         |
 
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2 (format 3 adds markers); older builds refuse newer files rather than dropping what they don’t understand.
+format 2 (format 3 adds markers, format 4 logo transitions); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Built-in clips
 
@@ -90,7 +91,7 @@ ready-made presets (`src/renderer/src/lib/library.ts`):
 | Tab         | Presets                                                                                  |
 | ----------- | ---------------------------------------------------------------------------------------- |
 | Text        | Title, headline, lower third, subtitle, top caption, callout, chapter, the end           |
-| Transitions | Crossfade 0.5/1/2 s, dip to black, fade in, fade out, fade in & out, remove              |
+| Transitions | Crossfade 0.5/1/2 s, logo 1/2 s, dip to black, fade in, fade out, fade in & out, remove  |
 | Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy |
 | Speed       | 0.25× to 4×                                                                              |
 | Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                   |
@@ -100,6 +101,21 @@ drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest
 application is one undo step; clips a preset doesn't suit are skipped. Filter tiles preview on
 the selected clip's thumbnail, and every preset is an ordinary clip setting you can fine-tune in
 the Clip inspector.
+
+## Logo transition
+
+**Logo 1 s / 2 s** (Transitions tab, or **Logo in** in the Clip inspector) is a stinger centred on
+a clip's start: the logo grows over the outgoing picture while it dims to black, the frame is the
+logo on black at the cut, and the next clip comes up from black as the logo keeps growing and
+fades out. Underneath it's a plain cut, so it needs no extra media either side, and on a clip with
+nothing before it, it works as an intro. It draws over all tracks and shows as a **LOGO** band on
+the timeline.
+
+The logo is `src/renderer/src/assets/logo-transition.png`: the artwork with its black background
+keyed out (FFmpeg `colorkey`), cropped to the logo. To use another logo, replace that PNG with
+any transparent image. The animation is in `src/shared/logoTransition.ts`. Export uses the
+same drawing code: the app renders each frame of the transition and FFmpeg lays them over the
+edit.
 
 ## Projects
 

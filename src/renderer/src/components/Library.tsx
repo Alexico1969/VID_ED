@@ -10,6 +10,7 @@ import {
   type LibraryTab,
   type TextPreset,
 } from '../lib/library';
+import { logoUrl } from '../lib/logoRaster';
 import { effectContext, itemForMedia, useMediaStore } from '../state/media';
 import { useTimelineStore } from '../state/timeline';
 import { showOnTimeline, useUiStore, type LibraryDrag } from '../state/ui';
@@ -106,7 +107,8 @@ export function LibraryPanel() {
 type Status = { tone: 'ok' | 'warn'; text: string } | null;
 
 const WHY_NOT: Record<Exclude<LibraryTab, 'media' | 'text'>, string> = {
-  transitions: 'Crossfades and dips need two clips that touch on the same track.',
+  transitions:
+    'Crossfades and dips need two clips that touch on the same track; logos need a picture.',
   filters: 'Filters work on video, image and title clips.',
   speed: 'Speed works on video and audio clips (not stills or titles).',
   audio: 'The selected clips have no sound.',
@@ -323,6 +325,15 @@ function TransitionArt({ id }: { id: string }) {
         <>
           <rect x="4" y="12" width="42" height="18" rx="2" fill={a} />
           <rect x="34" y="12" width="42" height="18" rx="2" fill="url(#xf)" />
+        </>
+      );
+    }
+    if (id.startsWith('logo')) {
+      return (
+        <>
+          <rect x="4" y="12" width="36" height="18" rx="2" fill="url(#fo)" />
+          <rect x="40" y="12" width="36" height="18" rx="2" fill="url(#fi)" />
+          <image href={logoUrl} x="27" y="5" width="26" height="32" />
         </>
       );
     }
