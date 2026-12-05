@@ -263,8 +263,11 @@ function drawClip(
       clip.kind === 'title' ? `T  ${clip.title?.text.split('\n')[0] || 'Title'}` : clip.name;
     const speed = speedOf(clip);
     // The speed badge only shows when there's room; don't squeeze the name for it otherwise.
-    const badge = speed !== 1 && w > 70 ? `${Math.round(speed * 100)}%` : '';
-    const room = Math.max(0, x1 - Math.max(x0, 0) - 8 - (badge ? 36 : 0));
+    const badges = [clip.chromaKey ? 'KEY' : '', speed !== 1 ? `${Math.round(speed * 100)}%` : '']
+      .filter(Boolean)
+      .join(' ');
+    const badge = w > 40 + badges.length * 7 ? badges : '';
+    const room = Math.max(0, x1 - Math.max(x0, 0) - 8 - (badge ? badge.length * 7 + 8 : 0));
     ctx.fillText(label, Math.max(x0, 0) + 4, y + 1.5, room);
     if (badge) {
       ctx.fillStyle = C.selected;

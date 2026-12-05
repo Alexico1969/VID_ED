@@ -74,7 +74,7 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2 (format 3 adds markers, format 4 logo transitions and stingers); older builds refuse newer files rather than dropping what they don’t understand.
+format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Built-in clips
 
@@ -93,6 +93,7 @@ ready-made presets (`src/renderer/src/lib/library.ts`):
 | Text        | Title, headline, lower third, subtitle, top caption, callout, chapter, the end           |
 | Transitions | Crossfade 0.5/1/2 s, 3D logo, logo 1/2 s, dip to black, fades, remove                    |
 | Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy |
+| Chroma key  | Settings panel for the selected clip (see below)                                         |
 | Speed       | 0.25× to 4×                                                                              |
 | Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                   |
 
@@ -101,6 +102,24 @@ drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest
 application is one undo step; clips a preset doesn't suit are skipped. Filter tiles preview on
 the selected clip's thumbnail, and every preset is an ordinary clip setting you can fine-tune in
 the Clip inspector.
+
+## Chroma key
+
+The **Chroma key** tab makes one colour of the selected video or image clip see-through, so the
+clips on the tracks below show through it (put the green-screen clip on V2 over a background on
+V1). Turn it on, then pick the key colour with **Pick from preview** (click the backdrop in the
+program viewer; Esc cancels) or the colour box, and adjust:
+
+- **Tolerance**: how close to the key colour a pixel must be to disappear.
+- **Edge softness**: how gradually edges fade from see-through to solid.
+- **Spill removal**: pulls the green or blue tint out of the edges of what's kept (green and
+  blue keys only).
+- **Show matte**: shows the mask in the viewer (white kept, black see-through) while tuning.
+
+Keyed clips show **KEY** on the timeline. The distance is measured in RGB, so neutral colours
+such as black can be keyed too. The preview keys each frame with exactly the maths of FFmpeg's
+`colorkey` and `despill` filters, which the export uses (`src/shared/chromaKey.ts`); the key is
+taken from the clip's own colours, before its colour correction.
 
 ## 3D logo transition (stinger)
 

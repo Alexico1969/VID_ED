@@ -5,6 +5,7 @@ import { itemForMedia, playbackUrl, useMediaStore } from '../state/media';
 import { usePlaybackStore } from '../state/playback';
 import { isStingerMedia, useStingerStore } from '../state/stingers';
 import { useTimelineStore } from '../state/timeline';
+import { DEFAULT_KEY } from '@shared/chromaKey';
 import { mediaUrl } from '@shared/mediaUrl';
 import { isTypingTarget, useUiStore } from '../state/ui';
 import { frameDuration, timelineEnd } from '../timeline/ops';
@@ -30,6 +31,13 @@ function createEngine() {
   return new TimelineEngine({
     getTimeline: () => useTimelineStore.getState().timeline,
     getStingers: () => useStingerStore.getState().table,
+    getMatteClip: () => {
+      const ui = useUiStore.getState();
+      const { selection } = useTimelineStore.getState();
+      return ui.showMatte && ui.libraryTab === 'key' && selection.length === 1
+        ? selection[0]!
+        : null;
+    },
     resolve: resolveSource,
     onTick: (t, playing) => {
       if (playing) useTimelineStore.getState().setPlayhead(t);
@@ -72,7 +80,11 @@ export function ProgramMonitor() {
     // Proxies finishing, items loading, etc.
     const unsubMedia = useMediaStore.subscribe(() => engine.requestFrame());
     const unsubStingers = useStingerStore.subscribe(() => engine.requestFrame());
+    const unsubUi = useUiStore.subscribe((s, prev) => {
+      if (s.showMatte !== prev.showMatte || s.libraryTab !== prev.libraryTab) engine.requestFrame();
+    });
     return () => {
+      unsubUi();
       unsubTimeline();
       unsubMedia();
       unsubStingers();
@@ -87,6 +99,51 @@ export function ProgramMonitor() {
   }, [engine]);
 
   useProgramShortcuts();
+  const picking = useUiStore((s) => s.pickingKey);
+  // A failed pick's message, for the pick it belongs to.
+  const [pickNote, setPickNote] = useState<{ clip: string; text: string } | null>(null);
+  const pickMsg = pickNote && pickNote.clip === picking ? pickNote.text : '';
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      useUiStore.getState().setPickingKey(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [picking]);
+
+  const onViewerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const clipId = useUiStore.getState().pickingKey;
+    if (!clipId) {
+      usePlaybackStore.getState().toggle();
+      return;
+    }
+    const canvas = e.currentTarget.querySelector('canvas');
+    if (!canvas) return;
+    // The canvas is letterboxed inside its box (object-fit: contain).
+    const box = canvas.getBoundingClientRect();
+    const s = Math.min(box.width / canvas.width, box.height / canvas.height);
+    const x = (e.clientX - box.left - (box.width - canvas.width * s) / 2) / s;
+    const y = (e.clientY - box.top - (box.height - canvas.height * s) / 2) / s;
+    const tl = useTimelineStore.getState();
+    const clip = tl.timeline.clips.find((c) => c.id === clipId);
+    const over = clip && tl.playheadUs >= clip.start && tl.playheadUs < clip.start + clip.duration;
+    const color = over ? engine.sampleColor(clipId, x, y) : null;
+    if (!clip || !color) {
+      setPickNote({
+        clip: clipId,
+        text: over
+          ? 'That spot isn’t part of the clip. Click inside its picture.'
+          : 'Move the playhead over the clip first.',
+      });
+      return;
+    }
+    tl.updateClip(clipId, { chromaKey: { ...(clip.chromaKey ?? DEFAULT_KEY), color } });
+    useUiStore.getState().setPickingKey(null);
+  };
 
   const canvasRef = useCallback(
     (el: HTMLCanvasElement | null) => {
@@ -102,7 +159,7 @@ export function ProgramMonitor() {
 
   return (
     <>
-      <div className="viewer" onClick={() => playback.toggle()}>
+      <div className={`viewer${picking ? ' picking' : ''}`} onClick={onViewerClick}>
         <canvas
           ref={canvasRef}
           className="viewer-media program-canvas"
@@ -110,6 +167,11 @@ export function ProgramMonitor() {
           height={Math.round(height * scale)}
         />
         {endUs === 0 && <span className="viewer-hint placeholder">The timeline is empty</span>}
+        {picking && (
+          <span className="pick-banner">
+            {pickMsg || 'Click the colour to make see-through (Esc cancels)'}
+          </span>
+        )}
       </div>
       <div className="transport">
         <div className="transport-buttons">

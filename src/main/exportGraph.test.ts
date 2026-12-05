@@ -150,6 +150,21 @@ describe('buildExport effects', () => {
     expect(p.graph).toMatch(/volume=eval=frame:volume='if\(/);
   });
 
+  it('keys before colour correction, and leaves alpha for the overlay', () => {
+    const p = build(
+      one({
+        chromaKey: { color: '#00b140', similarity: 0.25, blend: 0.08, spill: 0.5 },
+        color: { brightness: 0.5, contrast: 1, saturation: 1 },
+      }),
+    );
+    const chain = p.graph.split(';\n').find((l) => l.startsWith('[0:v:0]'))!;
+    const key = chain.indexOf('colorkey=color=0x00b140:similarity=0.250000:blend=0.080000');
+    expect(key).toBeGreaterThan(chain.indexOf('scale='));
+    expect(chain.indexOf('despill=type=green')).toBeGreaterThan(key);
+    expect(chain.indexOf('colorchannelmixer')).toBeGreaterThan(key);
+    expect(chain).not.toContain('gbrp');
+  });
+
   it('extends both sides of a crossfade', () => {
     const p = build(
       request([

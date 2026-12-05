@@ -6,13 +6,14 @@ import { MIN_DB, NEUTRAL_COLOR } from '@shared/effects';
 import type { Clip, ClipColor, Timeline, TitleStyle } from '@shared/timeline';
 import { clipsOnTrack, setSpeed, updateClip } from '../timeline/ops';
 
-export type LibraryTab = 'media' | 'text' | 'transitions' | 'filters' | 'speed' | 'audio';
+export type LibraryTab = 'media' | 'text' | 'transitions' | 'filters' | 'key' | 'speed' | 'audio';
 
 export const LIBRARY_TABS: ReadonlyArray<{ id: LibraryTab; label: string }> = [
   { id: 'media', label: 'Media' },
   { id: 'text', label: 'Text' },
   { id: 'transitions', label: 'Transitions' },
   { id: 'filters', label: 'Filters' },
+  { id: 'key', label: 'Chroma key' },
   { id: 'speed', label: 'Speed' },
   { id: 'audio', label: 'Audio' },
 ];
@@ -83,7 +84,7 @@ export type Side = 'start' | 'end';
 
 export interface ClipEffect {
   id: string;
-  tab: Exclude<LibraryTab, 'media' | 'text'>;
+  tab: Exclude<LibraryTab, 'media' | 'text' | 'key'>;
   label: string;
   hint: string;
   /** Filters: the colour they set (also used for the tile's preview). */

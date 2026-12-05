@@ -1,3 +1,4 @@
+import { applyKey, rgbToHex, type ChromaKey } from '@shared/chromaKey';
 import { cssFilter, gainAt, opacityAt, speedOf, type Segment } from '@shared/effects';
 import { logoProgress, logoSpans, logoStateAt } from '@shared/logoTransition';
 import type { StingerTable } from '@shared/stinger';
@@ -27,6 +28,8 @@ export interface EngineDeps {
   getTimeline(): Timeline;
   /** Stinger media available for playback. */
   getStingers?(): StingerTable;
+  /** Clip whose chroma-key matte (black/white mask) to show instead of its picture. */
+  getMatteClip?(): string | null;
   resolve(mediaId: string): ResolvedSource;
   /** Every rendered frame: the time shown and whether playback is running. */
   onTick(timeUs: Us, playing: boolean): void;
@@ -80,6 +83,8 @@ export class TimelineEngine {
   /** Master source and its reading last frame, to detect a stalled clock. */
   private masterLast: { slot: Slot; sec: number } | null = null;
   private audio: AudioContext | null = null;
+  /** Scratch canvas for keying a layer, and for eyedropper samples. */
+  private keyCanvas: HTMLCanvasElement | null = null;
 
   constructor(private readonly deps: EngineDeps) {}
 
@@ -466,12 +471,13 @@ export class TimelineEngine {
       } else {
         const img = slot.image;
         const video = slot.media instanceof HTMLVideoElement ? slot.media : null;
+        const matte = !!clip.chromaKey && this.deps.getMatteClip?.() === clip.id;
         if (img?.complete && img.naturalWidth > 0) {
           const r = containRect(img.naturalWidth, img.naturalHeight, W, H);
-          ctx.drawImage(img, r.x, r.y, r.w, r.h);
+          this.drawSource(ctx, img, r, clip.chromaKey, matte);
         } else if (video && video.readyState >= 2 && video.videoWidth > 0) {
           const r = containRect(video.videoWidth, video.videoHeight, W, H);
-          ctx.drawImage(video, r.x, r.y, r.w, r.h);
+          this.drawSource(ctx, video, r, clip.chromaKey, matte);
         }
       }
       ctx.restore();
@@ -487,6 +493,76 @@ export class TimelineEngine {
         }
       }
     }
+  }
+
+  /** Draws a picture into `r`, chroma-keyed first when the clip has a key. */
+  private drawSource(
+    ctx: CanvasRenderingContext2D,
+    src: HTMLImageElement | HTMLVideoElement,
+    r: { x: number; y: number; w: number; h: number },
+    key: ChromaKey | undefined,
+    matte: boolean,
+  ): void {
+    if (!key) {
+      ctx.drawImage(src, r.x, r.y, r.w, r.h);
+      return;
+    }
+    // Keyed at the size it's shown, like the export keys at the export size.
+    const w = Math.max(1, Math.round(r.w));
+    const h = Math.max(1, Math.round(r.h));
+    const kctx = this.scratch(w, h);
+    kctx.clearRect(0, 0, w, h);
+    kctx.drawImage(src, 0, 0, w, h);
+    const pixels = kctx.getImageData(0, 0, w, h);
+    applyKey(pixels.data, key, matte);
+    kctx.putImageData(pixels, 0, 0);
+    if (matte) {
+      ctx.globalAlpha = 1;
+      ctx.filter = 'none';
+    }
+    ctx.drawImage(this.keyCanvas!, 0, 0, w, h, r.x, r.y, r.w, r.h);
+  }
+
+  private scratch(w: number, h: number): CanvasRenderingContext2D {
+    const c = (this.keyCanvas ??= document.createElement('canvas'));
+    if (c.width < w) c.width = w;
+    if (c.height < h) c.height = h;
+    return c.getContext('2d', { willReadFrequently: true })!;
+  }
+
+  /**
+   * The colour of a clip's own picture (unkeyed, uncorrected) at a point on the canvas,
+   * averaged over a few pixels; null when the clip isn't showing there.
+   */
+  sampleColor(clipId: string, x: number, y: number): string | null {
+    const canvas = this.canvas;
+    const slot = this.slots.get(clipId);
+    if (!canvas || !slot) return null;
+    const img = slot.image?.complete && slot.image.naturalWidth > 0 ? slot.image : null;
+    const video =
+      slot.media instanceof HTMLVideoElement && slot.media.readyState >= 2 ? slot.media : null;
+    const src = img ?? video;
+    if (!src) return null;
+    const sw = img ? img.naturalWidth : video!.videoWidth;
+    const sh = img ? img.naturalHeight : video!.videoHeight;
+    const r = containRect(sw, sh, canvas.width, canvas.height);
+    if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) return null;
+    const sx = ((x - r.x) / r.w) * sw;
+    const sy = ((y - r.y) / r.h) * sh;
+    const n = 5;
+    const kctx = this.scratch(n, n);
+    kctx.clearRect(0, 0, n, n);
+    kctx.drawImage(src, sx - n / 2, sy - n / 2, n, n, 0, 0, n, n);
+    const d = kctx.getImageData(0, 0, n, n).data;
+    const sum = [0, 0, 0];
+    let count = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      for (let c = 0; c < 3; c++) sum[c]! += d[i + c]!;
+      count++;
+    }
+    if (count === 0) return null;
+    return rgbToHex(sum[0]! / count, sum[1]! / count, sum[2]! / count);
   }
 
   private drawMessage(

@@ -21,6 +21,12 @@ interface UiState {
   /** Preset being dragged from the tool rail, if any. */
   draggingLibrary: LibraryDrag | null;
   setDraggingLibrary(drag: LibraryDrag | null): void;
+  /** Clip whose key colour the next click on the program viewer picks, if any. */
+  pickingKey: string | null;
+  setPickingKey(clipId: string | null): void;
+  /** Show the selected clip's chroma-key matte in the viewer (while the Chroma key tab is open). */
+  showMatte: boolean;
+  setShowMatte(on: boolean): void;
   /** The keyboard shortcut map is showing. */
   shortcutsOpen: boolean;
   setShortcutsOpen(open: boolean): void;
@@ -35,7 +41,11 @@ export const useUiStore = create<UiState>()((set) => ({
   draggingMedia: null,
   shortcutsOpen: false,
   libraryTab: 'media',
-  setLibraryTab: (libraryTab) => set({ libraryTab }),
+  setLibraryTab: (libraryTab) => set({ libraryTab, pickingKey: null }),
+  pickingKey: null,
+  setPickingKey: (pickingKey) => set({ pickingKey }),
+  showMatte: false,
+  setShowMatte: (showMatte) => set({ showMatte }),
   draggingLibrary: null,
   setDraggingLibrary: (draggingLibrary) => set({ draggingLibrary }),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),

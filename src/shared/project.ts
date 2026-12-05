@@ -1,8 +1,9 @@
 import type { MediaKind } from './media';
 import type { Timeline } from './timeline';
+import { isHexColor } from './chromaKey';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 4;
+export const PROJECT_VERSION = 5;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -168,6 +169,14 @@ function validateEffects(c: Json, w: string) {
     if (col['sepia'] !== undefined) num(col['sepia'], `${w}.color.sepia`, 0, 1);
     if (col['hue'] !== undefined) num(col['hue'], `${w}.color.hue`, -180, 180);
   }
+  if (c['chromaKey'] !== undefined) {
+    const k = c['chromaKey'];
+    if (!isObj(k)) fail(`${w}.chromaKey`, 'must be an object');
+    if (!isHexColor(k['color'])) fail(`${w}.chromaKey.color`, 'must be #rrggbb');
+    num(k['similarity'], `${w}.chromaKey.similarity`, 0, 1);
+    num(k['blend'], `${w}.chromaKey.blend`, 0, 1);
+    num(k['spill'], `${w}.chromaKey.spill`, 0, 1);
+  }
   if (c['keyframes'] !== undefined) {
     if (!Array.isArray(c['keyframes'])) fail(`${w}.keyframes`, 'must be a list');
     c['keyframes'].forEach((k: unknown, j: number) => {
@@ -208,6 +217,8 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   (p) => ({ ...p, version: 3 }),
   // 3 → 4: logo transitions (`logoInUs`) and stingers (`stinger`). Optional; only the version changes.
   (p) => ({ ...p, version: 4 }),
+  // 4 → 5: chroma key (`chromaKey`). Optional; only the version changes.
+  (p) => ({ ...p, version: 5 }),
 ];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */

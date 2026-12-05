@@ -188,3 +188,22 @@ describe('format 2', () => {
     ).toThrow('title is missing');
   });
 });
+
+describe('format 5', () => {
+  it('upgrades version-4 projects and keeps chroma keys', () => {
+    expect(parseProject(mutate((p) => (p.version = 4))).version).toBe(5);
+    const key = { color: '#00b140', similarity: 0.3, blend: 0.1, spill: 0.5 };
+    const p = parseProject(mutate((p) => (p.timeline.clips[1].chromaKey = key)));
+    expect(p.timeline.clips[1]!.chromaKey).toEqual(key);
+  });
+
+  it('checks chroma key fields', () => {
+    const bad = (k: unknown) => () =>
+      parseProject(mutate((p) => (p.timeline.clips[1].chromaKey = k)));
+    expect(bad('green')).toThrow('chromaKey must be an object');
+    expect(bad({ color: 'green', similarity: 0.3, blend: 0, spill: 0 })).toThrow('chromaKey.color');
+    expect(bad({ color: '#00ff00', similarity: 3, blend: 0, spill: 0 })).toThrow(
+      'chromaKey.similarity',
+    );
+  });
+});

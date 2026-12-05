@@ -326,7 +326,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Slider(props: {
+export function Slider(props: {
   label: string;
   value: number;
   min: number;

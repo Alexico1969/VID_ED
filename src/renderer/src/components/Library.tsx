@@ -15,6 +15,7 @@ import stingerThumb from '../assets/stinger-molloy-3d.jpg';
 import { effectContext, itemForMedia, useMediaStore } from '../state/media';
 import { useTimelineStore } from '../state/timeline';
 import { showOnTimeline, useUiStore, type LibraryDrag } from '../state/ui';
+import { ChromaKeyPanel } from './ChromaKeyPanel';
 import { MediaBin } from './MediaBin';
 
 /** Drag payload type for presets dragged from the tool rail to the timeline. */
@@ -66,6 +67,12 @@ function RailIcon({ tab }: { tab: LibraryTab }) {
         <circle cx="12" cy="14.5" r="5" />
       </>
     ),
+    key: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" strokeDasharray="3 2" />
+        <path d="M12 8.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM8 18c.5-2.5 2-3.5 4-3.5s3.5 1 4 3.5" />
+      </>
+    ),
     speed: (
       <>
         <path d="M4 17a8 8 0 1 1 16 0" />
@@ -102,12 +109,13 @@ function RailIcon({ tab }: { tab: LibraryTab }) {
 export function LibraryPanel() {
   const tab = useUiStore((s) => s.libraryTab);
   if (tab === 'media') return <MediaBin />;
+  if (tab === 'key') return <ChromaKeyPanel />;
   return <PresetPanel key={tab} tab={tab} />;
 }
 
 type Status = { tone: 'ok' | 'warn'; text: string } | null;
 
-const WHY_NOT: Record<Exclude<LibraryTab, 'media' | 'text'>, string> = {
+const WHY_NOT: Record<Exclude<LibraryTab, 'media' | 'text' | 'key'>, string> = {
   transitions:
     'Crossfades and dips need two clips that touch on the same track; logos need a picture.',
   filters: 'Filters work on video, image and title clips.',
@@ -117,7 +125,7 @@ const WHY_NOT: Record<Exclude<LibraryTab, 'media' | 'text'>, string> = {
 
 const plural = (n: number) => `${n} clip${n === 1 ? '' : 's'}`;
 
-function PresetPanel({ tab }: { tab: Exclude<LibraryTab, 'media'> }) {
+function PresetPanel({ tab }: { tab: Exclude<LibraryTab, 'media' | 'key'> }) {
   const [status, setStatus] = useState<Status>(null);
   const selectedCount = useTimelineStore((s) => s.selection.length);
 

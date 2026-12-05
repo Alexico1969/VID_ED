@@ -9,6 +9,7 @@ import type { MediaKind, Rational } from '@shared/media';
 import type { Clip, Marker, Timeline, TitleStyle, Track, TrackKind, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
 import { MAX_LOGO_US } from '@shared/logoTransition';
+import { normalizeKey, type ChromaKey } from '@shared/chromaKey';
 import {
   clamp,
   cropKeyframes,
@@ -342,7 +343,10 @@ export function splitAt(
 // --- Effects --------------------------------------------------------------------
 
 /** Properties the inspector edits directly. */
-export type ClipPatch = Partial<
+export type ClipPatch = {
+  /** null removes the key. */
+  chromaKey?: ChromaKey | null;
+} & Partial<
   Pick<
     Clip,
     | 'color'
@@ -362,7 +366,10 @@ export type ClipPatch = Partial<
 export function updateClip(tl: Timeline, id: string, patch: ClipPatch): Timeline {
   const c = tl.clips.find((x) => x.id === id);
   if (!c) return tl;
-  const next: Clip = { ...c, ...patch };
+  const { chromaKey, ...rest } = patch;
+  const next: Clip = { ...c, ...rest };
+  if (chromaKey === null) delete next.chromaKey;
+  else if (chromaKey) next.chromaKey = normalizeKey(chromaKey);
   if (patch.gainDb !== undefined) next.gainDb = clamp(patch.gainDb, MIN_DB, MAX_DB);
   if (patch.keyframes) {
     next.keyframes = patch.keyframes

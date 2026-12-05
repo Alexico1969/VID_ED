@@ -6,6 +6,7 @@ import {
   volumeExpression,
   type Segment,
 } from '@shared/effects';
+import { keyFilters } from '@shared/chromaKey';
 import { logoFrames, logoSpans } from '@shared/logoTransition';
 import { stingerDef, stingerSegments, STINGER_TRACK } from '@shared/stinger';
 import { chaptersMetadata, PRESETS, videoArgs, type ExportRequest } from '@shared/export';
@@ -179,6 +180,8 @@ export function buildExport(
       `fps=${rate}`,
       `scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
       'setsar=1',
+      // Keyed on the source's own colours, before colour correction (as the preview does).
+      ...(clip.chromaKey && clip.kind !== 'title' ? keyFilters(clip.chromaKey) : []),
       ...colorFilters(clip.color).map((f) => (f === 'format=gbrp' ? 'format=rgba' : f)),
       ...(clip.trackId === STINGER_TRACK ? ['format=yuva420p'] : []),
     ];

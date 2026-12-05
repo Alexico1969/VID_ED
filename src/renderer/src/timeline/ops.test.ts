@@ -383,6 +383,26 @@ describe('effects editing', () => {
     ]);
   });
 
+  it('sets, clamps and removes a chroma key', () => {
+    let t = tl(['a', 'v1', 0, 4]);
+    t = updateClip(t, 'a', {
+      chromaKey: { color: '#00FF00', similarity: 5, blend: 0.1, spill: 0.5 },
+    });
+    expect(t.clips[0]!.chromaKey).toEqual({
+      color: '#00ff00',
+      similarity: 1,
+      blend: 0.1,
+      spill: 0.5,
+    });
+    // Other edits leave it alone; split halves both keep it.
+    t = updateClip(t, 'a', { fadeInUs: S });
+    expect(t.clips[0]!.chromaKey?.color).toBe('#00ff00');
+    const halves = clipsOnTrack(splitAt(t, 2 * S, [], ids()).timeline, 'v1');
+    expect(halves.map((c) => c.chromaKey?.color)).toEqual(['#00ff00', '#00ff00']);
+    t = updateClip(t, 'a', { chromaKey: null });
+    expect('chromaKey' in t.clips[0]!).toBe(false);
+  });
+
   it('splits fades and keyframes between the two halves', () => {
     let t = tl(['a', 'v1', 0, 4]);
     t = updateClip(t, 'a', {

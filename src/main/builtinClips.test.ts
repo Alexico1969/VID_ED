@@ -27,6 +27,10 @@ describe('listBuiltinClips', () => {
     const names = (await listBuiltinClips(join(process.cwd(), 'assets', 'clips'))).map(
       (c) => c.name,
     );
-    expect(names).toEqual(['Molloy Cybersecurity Intro', 'Molloy Intro (Claude Made)']);
+    expect(names).toEqual([
+      'Molloy CS Mini Intro',
+      'Molloy Cybersecurity Intro',
+      'Molloy Intro (Claude Made)',
+    ]);
   });
 });

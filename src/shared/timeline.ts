@@ -1,3 +1,4 @@
+import type { ChromaKey } from './chromaKey';
 import type { MediaKind, Rational } from './media';
 
 /** All times are integer microseconds. */
@@ -82,6 +83,8 @@ export interface Clip {
   logoInUs?: Us;
   /** Stinger played over this clip's start (an id from @shared/stinger); replaces the other transitions. */
   stinger?: string;
+  /** Makes one colour see-through so lower tracks show (see @shared/chromaKey). */
+  chromaKey?: ChromaKey;
   title?: TitleStyle;
 }
 

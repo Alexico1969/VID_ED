@@ -38,7 +38,7 @@ describe('library catalogue', () => {
     const ids = CLIP_EFFECTS.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const tab of LIBRARY_TABS.map((t) => t.id)) {
-      if (tab === 'media') continue;
+      if (tab === 'media' || tab === 'key') continue; // the key tab is a panel, not presets
       const n =
         tab === 'text' ? TEXT_PRESETS.length : CLIP_EFFECTS.filter((e) => e.tab === tab).length;
       expect(n, tab).toBeGreaterThan(0);
