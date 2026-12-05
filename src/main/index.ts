@@ -12,7 +12,7 @@ import { detectFfmpeg, setBundledFfmpegDir } from './ffmpeg';
 import { MediaService, type Tools } from './media';
 import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
 import { Autosave } from './project';
-import { guardClose, registerProjectIpc } from './projectIpc';
+import { guardClose, guardCrash, registerProjectIpc } from './projectIpc';
 
 // Must run before the app is ready. `stream` lets <video> issue range requests while playing;
 // `corsEnabled` lets the program monitor load media with crossOrigin so its canvas isn't tainted.
@@ -49,6 +49,7 @@ function createWindow(autosave: Autosave): void {
 
   win.once('ready-to-show', () => win.show());
   guardClose(win, autosave);
+  guardCrash(win);
 
   // Open external links in the user's browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {

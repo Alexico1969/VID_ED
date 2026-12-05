@@ -16,6 +16,8 @@ import { useTimelineStore } from './timeline';
 
 /** Delay after the last change before an autosave is written. */
 export const AUTOSAVE_DELAY_MS = 3000;
+/** Longest a change waits for an autosave while edits keep coming. */
+export const AUTOSAVE_MAX_WAIT_MS = 15_000;
 /** Duration differences above this mean the file on disk is not the one that was edited. */
 const DURATION_TOLERANCE_US = 50_000;
 
@@ -350,6 +352,8 @@ export function startProjectTracking(): () => void {
   savedKey = currentKey();
   let lastAutosaved = savedKey;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** When the oldest change not yet autosaved happened. */
+  let pendingSince = 0;
 
   const publish = () => {
     const { dirty, name } = useProjectStore.getState();
@@ -363,7 +367,13 @@ export function startProjectTracking(): () => void {
     const dirty = key !== savedKey;
     if (dirty !== useProjectStore.getState().dirty) useProjectStore.setState({ dirty });
     if (dirty && key !== lastAutosaved) {
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        // Steady editing would push the save back forever: past the cap, let it fire.
+        if (Date.now() - pendingSince >= AUTOSAVE_MAX_WAIT_MS - AUTOSAVE_DELAY_MS) return;
+        clearTimeout(timer);
+      } else {
+        pendingSince = Date.now();
+      }
       timer = setTimeout(() => {
         timer = null;
         const k = currentKey();

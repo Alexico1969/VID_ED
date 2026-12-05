@@ -178,9 +178,12 @@ If media can't be found when opening, it shows as **Missing** in the bin and its
 as "Media offline". **Relink…** asks for the file and then relinks any other missing files with
 the same names in that folder. A file whose length changed since saving is flagged.
 
-Unsaved changes show as • in the title. They're autosaved a few seconds after each edit to a
-separate slot (never over your project). Saving, or choosing **Don't save** on close, clears it;
-if VideoEd exits any other way, the next launch offers to recover them.
+Unsaved changes show as • in the title. They're autosaved 3 seconds after each edit (at least
+every 15 seconds while you keep editing) to a separate slot, never over your project. Saving, or
+choosing **Don't save** on close, clears it. If VideoEd exits any other way (a crash, a kill, a
+power cut), the next launch offers to **Recover** them; closing VideoEd before answering keeps
+the offer for next time. If only the window crashes or stops responding, VideoEd says so and
+offers **Reload and recover**, which brings back the work from the last autosave straight away.
 
 ## Export
 

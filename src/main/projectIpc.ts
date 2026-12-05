@@ -12,11 +12,17 @@ interface WindowState {
   name: string;
   /** Set once the user has answered the close prompt, so the next close goes through. */
   closing: boolean;
+  /**
+   * The autosave must survive this window closing: the page crashed (it can't save or answer),
+   * or it is still offering to recover the autosave.
+   */
+  keepAutosave: boolean;
 }
 const windows = new WeakMap<WebContents, WindowState>();
 const stateOf = (wc: WebContents) => {
   let s = windows.get(wc);
-  if (!s) windows.set(wc, (s = { dirty: false, name: 'Untitled', closing: false }));
+  if (!s)
+    windows.set(wc, (s = { dirty: false, name: 'Untitled', closing: false, keepAutosave: false }));
   return s;
 };
 
@@ -87,16 +93,23 @@ export function registerProjectIpc(autosave: Autosave): void {
     autosave.write(project, projectPath),
   );
 
-  ipcMain.handle(IpcChannels.checkRecovery, async () => {
+  ipcMain.handle(IpcChannels.checkRecovery, async (event) => {
     const info = await autosave.read();
+    // Until the user picks Recover or Discard, closing must not throw the autosave away.
+    stateOf(event.sender).keepAutosave = !!info;
     if (!info) return null;
     return { ...info, resolved: await resolveMedia(info.project, info.projectPath) };
   });
 
-  ipcMain.handle(IpcChannels.discardRecovery, () => autosave.clear());
+  ipcMain.handle(IpcChannels.discardRecovery, (event) => {
+    stateOf(event.sender).keepAutosave = false;
+    return autosave.clear();
+  });
 
   ipcMain.on(IpcChannels.setProjectState, (event, s: { dirty: boolean; name: string }) => {
     const state = stateOf(event.sender);
+    // Recovered (or edited): from now on the close prompt guards the changes.
+    if (s.dirty) state.keepAutosave = false;
     state.dirty = !!s.dirty;
     state.name = String(s.name);
   });
@@ -140,6 +153,7 @@ export function registerProjectIpc(autosave: Autosave): void {
 export function guardClose(win: BrowserWindow, autosave: Autosave): void {
   win.on('close', (event) => {
     const state = stateOf(win.webContents);
+    if (state.keepAutosave) return; // offered again at the next launch
     if (state.closing || !state.dirty) {
       // Leaving on purpose: there's nothing to recover next time.
       void autosave.clear();
@@ -155,4 +169,60 @@ export function guardClose(win: BrowserWindow, autosave: Autosave): void {
       }
     });
   });
+}
+
+/**
+ * If the window's page crashes or hangs, its unsaved work is only in the autosave. Keep it, and
+ * offer to reload, which brings up the recovery prompt with that autosave.
+ */
+export function guardCrash(win: BrowserWindow): void {
+  let asking = false;
+  /** We crash a hung page ourselves before reloading it; that's not a new crash to report. */
+  let ownCrash = false;
+  const offer = async (message: string, hung: boolean) => {
+    if (asking || win.isDestroyed()) return;
+    asking = true;
+    const state = stateOf(win.webContents);
+    state.keepAutosave = true;
+    const buttons = hung
+      ? ['Reload and recover', 'Keep waiting', 'Close VideoEd']
+      : ['Reload and recover', 'Close VideoEd'];
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'error',
+      title: 'VideoEd',
+      message,
+      detail:
+        'Your work up to the last autosave (a few seconds before this happened) is kept. ' +
+        'Reload to get it back, or close VideoEd and it will be offered next time you start it.',
+      buttons,
+      defaultId: 0,
+      cancelId: buttons.length - 1,
+      noLink: true,
+    });
+    asking = false;
+    if (win.isDestroyed()) return;
+    const choice = buttons[response];
+    if (choice === 'Keep waiting') {
+      state.keepAutosave = false;
+      return;
+    }
+    if (choice === 'Close VideoEd') {
+      win.destroy();
+      return;
+    }
+    if (hung) {
+      ownCrash = true;
+      win.webContents.forcefullyCrashRenderer();
+    }
+    win.webContents.reload();
+  };
+  win.webContents.on('render-process-gone', (_e, details) => {
+    if (details.reason === 'clean-exit') return;
+    if (ownCrash) {
+      ownCrash = false;
+      return;
+    }
+    void offer('The VideoEd window crashed.', false);
+  });
+  win.on('unresponsive', () => void offer('The VideoEd window is not responding.', true));
 }
