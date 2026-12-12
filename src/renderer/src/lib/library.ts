@@ -2,6 +2,7 @@
  * The presets behind the left-hand tool rail: text styles, transitions, filters, speed and
  * audio levels. Everything here is pure; applying a preset is one timeline edit (one undo step).
  */
+import { BANNER_COLORS } from '@shared/banner';
 import { MIN_DB, NEUTRAL_COLOR } from '@shared/effects';
 import type { Clip, ClipColor, Timeline, TitleStyle } from '@shared/timeline';
 import { clipsOnTrack, setSpeed, updateClip } from '../timeline/ops';
@@ -27,6 +28,18 @@ export interface TextPreset {
 }
 
 export const TEXT_PRESETS: readonly TextPreset[] = [
+  {
+    id: 'molloy-banner',
+    label: 'Molloy banner',
+    style: {
+      text: 'Name Surname\nComputer Science',
+      size: 0.05,
+      color: BANNER_COLORS.navy,
+      position: 'lower-third',
+      bold: true,
+      template: 'molloy-banner',
+    },
+  },
   { id: 'title', label: 'Title', style: { text: 'Title', size: 0.09, position: 'center' } },
   {
     id: 'headline',

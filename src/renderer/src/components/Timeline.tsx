@@ -31,7 +31,7 @@ import {
   moveClips,
   primaryTrack,
   quantize,
-  TITLE_DURATION_US,
+  titleDuration,
   snapPoints,
   timelineEnd,
   tracksOfKind,
@@ -458,7 +458,7 @@ export function Timeline() {
       if (!preset || !track) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
-      const duration = quantize(TITLE_DURATION_US, fps);
+      const duration = quantize(titleDuration(preset.style), fps);
       const raw = Math.max(0, xToTime(x, view));
       const points = snapping && !e.altKey ? snapPoints(timeline, playheadUs, new Set()) : [];
       const hit = findSnap([raw, raw + duration], points, snapThreshold);

@@ -9,6 +9,7 @@ import type { MediaKind, Rational } from '@shared/media';
 import type { Clip, Marker, Timeline, TitleStyle, Track, TrackKind, Us } from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
 import { MAX_LOGO_US } from '@shared/logoTransition';
+import { isBanner } from '@shared/banner';
 import { normalizeKey, type ChromaKey } from '@shared/chromaKey';
 import {
   clamp,
@@ -436,6 +437,12 @@ export function setSpeed(tl: Timeline, id: string, speed: number): Timeline {
 }
 
 export const TITLE_DURATION_US = 3_000_000;
+/** Animated banners need longer: their intro and outro take about 2 s. */
+export const BANNER_DURATION_US = 6_000_000;
+
+/** Default length of a new title with this style. */
+export const titleDuration = (style: Partial<TitleStyle> | undefined) =>
+  isBanner(style as TitleStyle | undefined) ? BANNER_DURATION_US : TITLE_DURATION_US;
 
 /** Adds a title on the top video track at `start` (overwriting what's there). */
 export function addTitle(
@@ -455,7 +462,7 @@ export function addTitle(
     kind: 'title',
     start: Math.max(0, quantize(start, tl.fps)),
     in: 0,
-    duration: quantize(TITLE_DURATION_US, tl.fps),
+    duration: quantize(titleDuration(opts.style), tl.fps),
     sourceDuration: null,
     title: { ...DEFAULT_TITLE, ...opts.style },
   };

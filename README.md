@@ -74,7 +74,7 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys); older builds refuse newer files rather than dropping what they don’t understand.
+format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Built-in clips
 
@@ -88,20 +88,34 @@ files in `assets/clips` and rebuild (`npm.cmd run dist`).
 The strip on the far left switches the panel next to it between **Media** (the bin) and
 ready-made presets (`src/renderer/src/lib/library.ts`):
 
-| Tab         | Presets                                                                                  |
-| ----------- | ---------------------------------------------------------------------------------------- |
-| Text        | Title, headline, lower third, subtitle, top caption, callout, chapter, the end           |
-| Transitions | Crossfade 0.5/1/2 s, 3D logo, logo 1/2 s, dip to black, fades, remove                    |
-| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy |
-| Chroma key  | Settings panel for the selected clip (see below)                                         |
-| Speed       | 0.25× to 4×                                                                              |
-| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                   |
+| Tab         | Presets                                                                                   |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| Text        | Molloy banner, title, headline, lower third, subtitle, top caption, callout, chapter, end |
+| Transitions | Crossfade 0.5/1/2 s, 3D logo, logo 1/2 s, dip to black, fades, remove                     |
+| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy  |
+| Chroma key  | Settings panel for the selected clip (see below)                                          |
+| Speed       | 0.25× to 4×                                                                               |
+| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                    |
 
 Click a preset to apply it to the selected timeline clips (text is added at the playhead), or
 drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest the cursor. Each
 application is one undo step; clips a preset doesn't suit are skipped. Filter tiles preview on
 the selected clip's thumbnail, and every preset is an ordinary clip setting you can fine-tune in
 the Clip inspector.
+
+## Molloy banner
+
+The first **Text** preset is an animated lower third in the school's colours (sampled from the
+logo). The logo pops in on a round badge, a light-blue banner with a slanted end and accent
+stripes sweeps out from behind it with a sheen, and the dark-blue text slides in; at the end it
+plays out in reverse (about 1.4 s in, 0.7 s out; both shrink to fit short clips). New banners
+last 6 s.
+
+In the Clip inspector, line 1 of the text is the main line and line 2 an optional smaller one;
+leave the text empty for just the badge and banner. **Size** scales the whole banner, **Text
+colour** changes the text (**School blue** resets it). The animation timing lives in
+`src/shared/banner.ts` and the drawing in `src/renderer/src/lib/bannerRaster.ts`; for export the
+app renders the intro and outro frames plus one still for the hold, which FFmpeg joins.
 
 ## Chroma key
 

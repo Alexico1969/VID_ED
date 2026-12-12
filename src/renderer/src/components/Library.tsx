@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cssFilter, DEFAULT_TITLE, isNeutralColor, NEUTRAL_COLOR, speedOf } from '@shared/effects';
-import type { Clip, ClipColor } from '@shared/timeline';
+import type { Clip, ClipColor, TitleStyle } from '@shared/timeline';
 import {
   applyEffect,
   CLIP_EFFECTS,
@@ -10,7 +10,9 @@ import {
   type LibraryTab,
   type TextPreset,
 } from '../lib/library';
+import { bannerThumb } from '../lib/bannerRaster';
 import { logoUrl } from '../lib/logoRaster';
+import { isBanner } from '@shared/banner';
 import stingerThumb from '../assets/stinger-molloy-3d.jpg';
 import { effectContext, itemForMedia, useMediaStore } from '../state/media';
 import { useTimelineStore } from '../state/timeline';
@@ -310,8 +312,25 @@ function FilterPreview({ color }: { color: ClipColor }) {
   );
 }
 
+function BannerPreview({ style }: { style: TitleStyle }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void bannerThumb(style, 220, 124).then((url) => live && setSrc(url));
+    return () => {
+      live = false;
+    };
+  }, [style]);
+  return (
+    <div className="text-sample banner-sample">
+      {src && <img src={src} alt="" draggable={false} />}
+    </div>
+  );
+}
+
 function TextPreview({ preset }: { preset: TextPreset }) {
   const s = { ...DEFAULT_TITLE, ...preset.style };
+  if (isBanner(s)) return <BannerPreview style={s} />;
   return (
     <div className={`text-sample ${s.position}`}>
       <span

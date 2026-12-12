@@ -48,6 +48,8 @@ export interface TitleStyle {
   bold: boolean;
   /** Draw a translucent box behind the text. */
   background: boolean;
+  /** An animated design instead of plain text (see @shared/banner); position and box don't apply. */
+  template?: 'molloy-banner';
 }
 
 export interface Clip {

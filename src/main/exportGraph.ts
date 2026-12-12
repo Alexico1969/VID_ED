@@ -6,6 +6,7 @@ import {
   volumeExpression,
   type Segment,
 } from '@shared/effects';
+import { bannerFrames, isBanner } from '@shared/banner';
 import { keyFilters } from '@shared/chromaKey';
 import { logoFrames, logoSpans } from '@shared/logoTransition';
 import { stingerDef, stingerSegments, STINGER_TRACK } from '@shared/stinger';
@@ -35,6 +36,11 @@ export interface LogoInput {
   /** First sequence frame it covers. */
   first: number;
   count: number;
+}
+/** A banner title's animated parts on disk, as image sequences numbered from 0. */
+export interface BannerInput {
+  intro: { pattern: string; count: number };
+  outro: { pattern: string; count: number };
 }
 const timelineEnd = (tl: Timeline) => Math.max(0, ...tl.clips.map((c) => c.start + c.duration));
 
@@ -93,6 +99,7 @@ export function buildExport(
   /** Where the chapters metadata (if any) will be written. */
   metadataPath?: string,
   logoInput: (clipId: string) => LogoInput | undefined = () => undefined,
+  bannerInput: (clipId: string) => BannerInput | undefined = () => undefined,
 ): ExportPlan {
   validateExport(req, lookup, titlePath);
   for (const span of logoSpans(req.timeline)) {
@@ -156,6 +163,42 @@ export function buildExport(
     return index++;
   };
 
+  /**
+   * Where a segment's picture comes from. Banner titles are their intro frames, the still hold
+   * (the title PNG, looped) and their outro frames, joined into one stream.
+   */
+  const videoSource = (seg: Segment): string => {
+    const { clip } = seg;
+    const banner = clip.kind === 'title' && isBanner(clip.title) ? bannerInput(clip.id) : undefined;
+    if (!banner) return `${addInput(seg)}:v:0`;
+    const f = bannerFrames(seg.end - seg.start, tl.fps);
+    const parts: string[] = [];
+    const sequence = (part: { pattern: string; count: number }) => {
+      if (part.count === 0) return;
+      inputs.push('-framerate', rate, '-start_number', '0', '-i', part.pattern);
+      parts.push(`[${index++}:v:0]`);
+    };
+    sequence(banner.intro);
+    const hold = f.outStart - f.inCount;
+    if (hold > 0) {
+      inputs.push(
+        '-loop',
+        '1',
+        '-framerate',
+        rate,
+        '-t',
+        sec(hold * f.frame),
+        '-i',
+        titlePath(clip.id)!,
+      );
+      parts.push(`[${index++}:v:0]`);
+    }
+    sequence(banner.outro);
+    const label = `bn${chains.length}`;
+    chains.push(`${parts.join('')}concat=n=${parts.length}:v=1:a=0,format=rgba[${label}]`);
+    return label;
+  };
+
   // --- Video ---
   const videoTracks = tl.tracks
     .filter((t) => t.kind === 'video')
@@ -169,11 +212,11 @@ export function buildExport(
   layers.forEach((seg, n) => {
     const { clip } = seg;
     if (clip.kind !== 'title' && !lookup(clip.mediaId)?.video) return;
-    const i = addInput(seg);
+    const source = videoSource(seg);
     const dur = seg.end - seg.start;
     const speed = speedOf(clip);
     const steps = [
-      `[${i}:v:0]trim=duration=${sec(dur * (clip.kind === 'video' ? speed : 1))}`,
+      `[${source}]trim=duration=${sec(dur * (clip.kind === 'video' ? speed : 1))}`,
       clip.kind === 'video' && speed !== 1
         ? `setpts=(PTS-STARTPTS)/${speed.toFixed(6)}`
         : 'setpts=PTS-STARTPTS',

@@ -4,7 +4,9 @@ import type { Timeline } from '@shared/timeline';
 import { errorMessage } from '../lib/format';
 import { renderLogoFrames } from '../lib/logoRaster';
 import { useStingerStore } from './stingers';
+import { renderBanners } from '../lib/bannerRaster';
 import { titlePng } from '../lib/titleRaster';
+import { isBanner } from '@shared/banner';
 import { usePlaybackStore } from './playback';
 import { useTimelineStore } from './timeline';
 
@@ -86,7 +88,7 @@ export const useExportStore = create<ExportState>()((set, get) => ({
         width: size.width,
         height: size.height,
         outputPath,
-        titles: await renderTitles(timeline),
+        ...(await renderAllTitles(timeline)),
         logos: await renderLogoFrames(timeline, size.width, size.height),
         stingers: useStingerStore.getState().table,
         encoder: gpuEncoderName(presetId, encoder) ? encoder : 'software',
@@ -110,10 +112,21 @@ export const useExportStore = create<ExportState>()((set, get) => ({
 export async function renderTitles(timeline: Timeline): Promise<Record<string, Uint8Array>> {
   const out: Record<string, Uint8Array> = {};
   for (const c of timeline.clips) {
-    if (c.kind === 'title' && c.title)
+    if (c.kind === 'title' && c.title && !isBanner(c.title))
       out[c.id] = await titlePng(c.title, timeline.width, timeline.height);
   }
   return out;
+}
+
+/** Titles for an export request: plain titles as stills, banners as stills plus animation. */
+export async function renderAllTitles(timeline: Timeline) {
+  const titles = await renderTitles(timeline);
+  const banners: Record<string, { intro: Uint8Array[]; outro: Uint8Array[] }> = {};
+  for (const [id, b] of Object.entries(await renderBanners(timeline))) {
+    titles[id] = b.hold;
+    banners[id] = { intro: b.intro, outro: b.outro };
+  }
+  return { titles, banners };
 }
 
 /** Default file name: the first clip's name (without extension) plus "edit". */

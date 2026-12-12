@@ -3,7 +3,7 @@ import type { Timeline } from './timeline';
 import { isHexColor } from './chromaKey';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 5;
+export const PROJECT_VERSION = 6;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -148,6 +148,8 @@ function validateTitle(t: unknown, w: string) {
     fail(`${w}.position`, 'is not a position');
   if (typeof t['bold'] !== 'boolean') fail(`${w}.bold`, 'must be true or false');
   if (typeof t['background'] !== 'boolean') fail(`${w}.background`, 'must be true or false');
+  if (t['template'] !== undefined && t['template'] !== 'molloy-banner')
+    fail(`${w}.template`, 'is not a title design');
 }
 
 /** Effect fields added in format 2. All optional. */
@@ -219,6 +221,8 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   (p) => ({ ...p, version: 4 }),
   // 4 → 5: chroma key (`chromaKey`). Optional; only the version changes.
   (p) => ({ ...p, version: 5 }),
+  // 5 → 6: animated title designs (`title.template`). Optional; only the version changes.
+  (p) => ({ ...p, version: 6 }),
 ];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */

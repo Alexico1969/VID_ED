@@ -193,6 +193,60 @@ describe('buildExport effects', () => {
   });
 });
 
+describe('buildExport banner titles', () => {
+  const banner = {
+    ...clip('t', 'none', 'v2', 1, 5),
+    kind: 'title' as const,
+    mediaId: '',
+    sourceDuration: null,
+    title: {
+      text: 'Hi',
+      size: 0.05,
+      color: '#1b3150',
+      position: 'lower-third' as const,
+      bold: true,
+      background: false,
+      template: 'molloy-banner' as const,
+    },
+  };
+  const req = request([banner], {
+    timeline: { ...emptyTimeline(), fps: { num: 30, den: 1 }, clips: [banner] },
+  });
+  const plan = buildExport(
+    req,
+    lookup,
+    'g',
+    'o',
+    () => 'C:\\hold.png',
+    undefined,
+    undefined,
+    () => ({
+      intro: { pattern: 'C:\\in-%05d.png', count: 42 },
+      outro: { pattern: 'C:\\out-%05d.png', count: 21 },
+    }),
+  );
+
+  it('joins the intro frames, the held still and the outro frames', () => {
+    const s = plan.args.join(' ');
+    expect(s).toContain('-framerate 30/1 -start_number 0 -i C:\\in-%05d.png');
+    // 150 frames − 42 − 21 = 87 held frames.
+    expect(s).toContain('-loop 1 -framerate 30/1 -t 2.900000 -i C:\\hold.png');
+    expect(s).toContain('-framerate 30/1 -start_number 0 -i C:\\out-%05d.png');
+    expect(plan.graph).toMatch(
+      /\[0:v:0\]\[1:v:0\]\[2:v:0\]concat=n=3:v=1:a=0,format=rgba\[(bn\d+)\]/,
+    );
+    const label = /concat=n=3:v=1:a=0,format=rgba\[(bn\d+)\]/.exec(plan.graph)![1];
+    expect(plan.graph).toContain(`[${label}]trim=duration=5.000000`);
+    expect(plan.graph).toContain('setpts=PTS+1.000000/TB');
+  });
+
+  it('falls back to the still when the animation was not rendered', () => {
+    const p = buildExport(req, lookup, 'g', 'o', () => 'C:\\hold.png');
+    expect(p.args.join(' ')).toContain('-loop 1 -framerate 30/1 -t 5.000000 -i C:\\hold.png');
+    expect(p.graph).not.toContain('concat');
+  });
+});
+
 describe('buildExport stingers', () => {
   const stingers = { 'molloy-3d': { mediaId: 'st', durationUs: 3 * S, cutUs: 2 * S } };
   const clips = [

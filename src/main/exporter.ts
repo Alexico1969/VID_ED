@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { PRESETS, type ExportRequest } from '@shared/export';
 import type { MediaInfo } from '@shared/media';
-import { buildExport, type LogoInput } from './exportGraph';
+import { buildExport, type BannerInput, type LogoInput } from './exportGraph';
 import { runProcess } from './process';
 import { ProgressParser } from './proxy';
 
@@ -61,6 +61,24 @@ export class Exporter {
           count: logo.frames.length,
         });
       }
+      // Banner titles: intro and outro frames as image sequences (their hold is a title PNG).
+      const bannerFiles = new Map<string, BannerInput>();
+      for (const [clipId, banner] of Object.entries(req.banners ?? {})) {
+        const n = bannerFiles.size;
+        const write = async (part: string, frames: Uint8Array[]) => {
+          for (const [k, png] of frames.entries()) {
+            await writeFile(
+              join(work, `banner-${n}-${part}-${String(k).padStart(5, '0')}.png`),
+              png,
+            );
+          }
+          return { pattern: join(work, `banner-${n}-${part}-%05d.png`), count: frames.length };
+        };
+        bannerFiles.set(clipId, {
+          intro: await write('in', banner.intro),
+          outro: await write('out', banner.outro),
+        });
+      }
       const metadataPath = join(work, 'chapters.txt');
       const plan = buildExport(
         req,
@@ -70,6 +88,7 @@ export class Exporter {
         (id) => titleFiles.get(id),
         metadataPath,
         (id) => logoFiles.get(id),
+        (id) => bannerFiles.get(id),
       );
       await writeFile(graphPath, plan.graph, 'utf8');
       if (plan.metadata) await writeFile(metadataPath, plan.metadata, 'utf8');

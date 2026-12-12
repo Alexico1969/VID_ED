@@ -191,7 +191,7 @@ describe('format 2', () => {
 
 describe('format 5', () => {
   it('upgrades version-4 projects and keeps chroma keys', () => {
-    expect(parseProject(mutate((p) => (p.version = 4))).version).toBe(5);
+    expect(parseProject(mutate((p) => (p.version = 4))).version).toBe(PROJECT_VERSION);
     const key = { color: '#00b140', similarity: 0.3, blend: 0.1, spill: 0.5 };
     const p = parseProject(mutate((p) => (p.timeline.clips[1].chromaKey = key)));
     expect(p.timeline.clips[1]!.chromaKey).toEqual(key);
@@ -205,5 +205,40 @@ describe('format 5', () => {
     expect(bad({ color: '#00ff00', similarity: 3, blend: 0, spill: 0 })).toThrow(
       'chromaKey.similarity',
     );
+  });
+});
+
+describe('format 6', () => {
+  it('keeps banner titles and refuses unknown designs', () => {
+    const title = {
+      id: 't',
+      trackId: 'v2',
+      mediaId: '',
+      name: 'Banner',
+      kind: 'title',
+      start: 0,
+      in: 0,
+      duration: 1000000,
+      sourceDuration: null,
+      title: {
+        text: 'Hi',
+        size: 0.05,
+        color: '#1b3150',
+        position: 'lower-third',
+        bold: true,
+        background: false,
+        template: 'molloy-banner',
+      },
+    };
+    expect(parseProject(mutate((p) => (p.version = 5))).version).toBe(6);
+    const p = parseProject(mutate((p) => p.timeline.clips.push(title)));
+    expect(p.timeline.clips[2]!.title?.template).toBe('molloy-banner');
+    expect(() =>
+      parseProject(
+        mutate((p) =>
+          p.timeline.clips.push({ ...title, title: { ...title.title, template: 'x' } }),
+        ),
+      ),
+    ).toThrow('title.template');
   });
 });

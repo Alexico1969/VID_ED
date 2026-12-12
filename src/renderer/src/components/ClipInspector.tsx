@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { BANNER_COLORS, isBanner } from '@shared/banner';
 import { MAX_LOGO_US } from '@shared/logoTransition';
 import {
   dbAt,
@@ -255,8 +256,15 @@ function TitleSection({ clip }: { clip: Clip }) {
         { title: { ...title, ...patch } },
         key ? `${clip.id}:title:${key}` : undefined,
       );
+  const banner = isBanner(title);
   return (
-    <Section title="Title">
+    <Section title={banner ? 'Molloy banner' : 'Title'}>
+      {banner && (
+        <p className="hint">
+          Line 1 is the main text, line 2 an optional smaller line. Leave it empty for just the logo
+          and banner.
+        </p>
+      )}
       <textarea
         className="title-text"
         rows={3}
@@ -276,24 +284,35 @@ function TitleSection({ clip }: { clip: Clip }) {
       />
       <div className="field-row">
         <label>
-          Colour{' '}
+          {banner ? 'Text colour' : 'Colour'}{' '}
           <input
             type="color"
             value={title.color}
             onChange={(e) => set({ color: e.target.value }, 'color')}
           />
         </label>
-        <label>
-          Position{' '}
-          <select
-            value={title.position}
-            onChange={(e) => set({ position: e.target.value as TitlePosition })}
+        {!banner && (
+          <label>
+            Position{' '}
+            <select
+              value={title.position}
+              onChange={(e) => set({ position: e.target.value as TitlePosition })}
+            >
+              <option value="top">Top</option>
+              <option value="center">Centre</option>
+              <option value="lower-third">Lower third</option>
+            </select>
+          </label>
+        )}
+        {banner && (
+          <button
+            className="btn"
+            onClick={() => set({ color: BANNER_COLORS.navy })}
+            title="Back to the school's dark blue"
           >
-            <option value="top">Top</option>
-            <option value="center">Centre</option>
-            <option value="lower-third">Lower third</option>
-          </select>
-        </label>
+            School blue
+          </button>
+        )}
       </div>
       <div className="field-row">
         <label>
@@ -304,14 +323,16 @@ function TitleSection({ clip }: { clip: Clip }) {
           />{' '}
           Bold
         </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={title.background}
-            onChange={(e) => set({ background: e.target.checked })}
-          />{' '}
-          Background box
-        </label>
+        {!banner && (
+          <label>
+            <input
+              type="checkbox"
+              checked={title.background}
+              onChange={(e) => set({ background: e.target.checked })}
+            />{' '}
+            Background box
+          </label>
+        )}
       </div>
     </Section>
   );

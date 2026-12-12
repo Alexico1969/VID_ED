@@ -1,8 +1,10 @@
+import { isBanner } from '@shared/banner';
 import { applyKey, rgbToHex, type ChromaKey } from '@shared/chromaKey';
 import { cssFilter, gainAt, opacityAt, speedOf, type Segment } from '@shared/effects';
 import { logoProgress, logoSpans, logoStateAt } from '@shared/logoTransition';
 import type { StingerTable } from '@shared/stinger';
 import type { Timeline, Us } from '@shared/timeline';
+import { bannerCanvas } from '../lib/bannerRaster';
 import { drawLogo, logoImage } from '../lib/logoRaster';
 import { titleCanvas } from '../lib/titleRaster';
 import { frameDuration, timelineEnd } from '../timeline/ops';
@@ -463,7 +465,17 @@ export class TimelineEngine {
 
       if (clip.kind === 'title' && clip.title) {
         // Rendered at sequence size (same bitmap as the export), scaled to the preview.
-        ctx.drawImage(titleCanvas(clip.title, tl.width, tl.height), 0, 0, W, H);
+        const picture = isBanner(clip.title)
+          ? bannerCanvas(
+              clip.title,
+              tl.width,
+              tl.height,
+              this.timeUs - seg.start,
+              seg.end - seg.start,
+              logoImage(() => this.requestFrame()),
+            )
+          : titleCanvas(clip.title, tl.width, tl.height);
+        ctx.drawImage(picture, 0, 0, W, H);
       } else if (!slot?.url) {
         ctx.restore();
         this.drawMessage(ctx, W, H, clip.name, this.deps.resolve(clip.mediaId).message);
