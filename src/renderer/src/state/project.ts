@@ -248,6 +248,13 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         await apply(await window.api.readProject(target), target, false);
         await window.api.discardRecovery();
       } catch (err) {
+        // A recent project that's gone shouldn't stay on the list.
+        const recent = await window.api.recentProjects().catch(() => []);
+        if (recent.some((r) => r.path === target && !r.exists)) {
+          await window.api.forgetRecent(target);
+          get().addNotice(`“${projectName(target)}” was not found, so it was removed from Recent.`);
+          return;
+        }
         get().addNotice(errorMessage(err));
       } finally {
         set({ busy: false });

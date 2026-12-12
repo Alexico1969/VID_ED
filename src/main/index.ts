@@ -12,6 +12,7 @@ import { detectFfmpeg, setBundledFfmpegDir } from './ffmpeg';
 import { MediaService, type Tools } from './media';
 import { createMediaHandler, MEDIA_SCHEME } from './mediaProtocol';
 import { Autosave } from './project';
+import { RecentProjects } from './recent';
 import { guardClose, guardCrash, registerProjectIpc } from './projectIpc';
 
 // Must run before the app is ready. `stream` lets <video> issue range requests while playing;
@@ -216,7 +217,7 @@ void app.whenReady().then(() => {
   app.on('before-quit', () => exporter.cancel());
   registerExportIpc(exporter, getTools);
   const autosave = new Autosave(join(app.getPath('userData'), 'autosave'));
-  registerProjectIpc(autosave);
+  registerProjectIpc(autosave, new RecentProjects(join(app.getPath('userData'), 'recent.json')));
   // Throttle progress to ~10 updates/s per proxy; always send start and finish.
   const lastSent = new Map<string, number>();
   media.onProxyProgress = (id, progress) => {

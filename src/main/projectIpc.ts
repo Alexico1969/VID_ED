@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import { IpcChannels, type DiscardChoice } from '@shared/ipc';
 import { MEDIA_EXTENSIONS } from '@shared/media';
 import { PROJECT_EXTENSION, type ProjectFile } from '@shared/project';
+import { RecentProjects } from './recent';
 import { Autosave, findSiblings, readProject, resolveMedia, writeProject } from './project';
 
 const PROJECT_FILTER = { name: 'VideoEd project', extensions: [PROJECT_EXTENSION] };
@@ -48,11 +49,23 @@ async function askToSave(
   return (['save', 'discard', 'cancel'] as const)[response] ?? 'cancel';
 }
 
-export function registerProjectIpc(autosave: Autosave): void {
+export function registerProjectIpc(autosave: Autosave, recent: RecentProjects): void {
+  /** A project was saved or opened: remember it (and show it in the taskbar's jump list). */
+  const remember = async (path: string) => {
+    try {
+      await recent.note(path);
+      app.addRecentDocument(path);
+    } catch {
+      // Losing the recent list is no reason to fail the save or open.
+    }
+  };
+
   ipcMain.handle(IpcChannels.openProjectDialog, async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
+    const last = await recent.lastFolder();
     const options: Electron.OpenDialogOptions = {
       title: 'Open project',
+      ...(last ? { defaultPath: last } : {}),
       properties: ['openFile'],
       filters: [PROJECT_FILTER],
     };
@@ -67,7 +80,10 @@ export function registerProjectIpc(autosave: Autosave): void {
     const safe = String(suggestedName).replace(/[\\/:*?"<>|]+/g, '_') || 'Untitled';
     const options: Electron.SaveDialogOptions = {
       title: 'Save project',
-      defaultPath: join(app.getPath('documents'), `${safe}.${PROJECT_EXTENSION}`),
+      defaultPath: join(
+        (await recent.lastFolder()) ?? app.getPath('documents'),
+        `${safe}.${PROJECT_EXTENSION}`,
+      ),
       filters: [PROJECT_FILTER],
     };
     const r = win
@@ -79,14 +95,20 @@ export function registerProjectIpc(autosave: Autosave): void {
       : `${r.filePath}.${PROJECT_EXTENSION}`;
   });
 
-  ipcMain.handle(IpcChannels.readProject, (_e, path: string) => {
+  ipcMain.handle(IpcChannels.readProject, async (_e, path: string) => {
     if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('Expected an absolute path');
-    return readProject(path);
+    const loaded = await readProject(path);
+    await remember(path);
+    return loaded;
   });
+
+  ipcMain.handle(IpcChannels.recentProjects, () => recent.list());
+  ipcMain.handle(IpcChannels.forgetRecent, (_e, path: string) => recent.forget(String(path)));
 
   ipcMain.handle(IpcChannels.writeProject, async (_e, path: string, project: ProjectFile) => {
     await writeProject(path, project);
     await autosave.clear(); // the saved file now holds everything
+    await remember(path);
   });
 
   ipcMain.handle(IpcChannels.autosave, (_e, project: ProjectFile, projectPath: string | null) =>

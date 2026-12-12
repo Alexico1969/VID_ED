@@ -192,6 +192,13 @@ If media can't be found when opening, it shows as **Missing** in the bin and its
 as "Media offline". **Relink…** asks for the file and then relinks any other missing files with
 the same names in that folder. A file whose length changed since saving is flagged.
 
+VideoEd remembers the folder of the last project you saved or opened: **Open…** and **Save As…**
+start there. **Recent ▾** next to Open lists the last 5 projects saved or opened, with their
+folders, for one-click opening (they're also in the taskbar icon's jump list); a project that
+has been moved or deleted is marked and dropped from the list when you try it. Once a project is
+saved, **Export…** suggests its name for the movie file. This is kept in `recent.json` in the
+app's data folder.
+
 Unsaved changes show as • in the title. They're autosaved 3 seconds after each edit (at least
 every 15 seconds while you keep editing) to a separate slot, never over your project. Saving, or
 choosing **Don't save** on close, clears it. If VideoEd exits any other way (a crash, a kill, a

@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+import type { RecentProject } from '@shared/ipc';
 import { useProjectStore } from '../state/project';
 
 /** Project name with an unsaved-changes dot, plus New/Open/Save. */
@@ -33,6 +35,7 @@ export function ProjectBar() {
       >
         Open…
       </button>
+      <RecentMenu disabled={busy} />
       <button className="btn" disabled={busy} onClick={() => void p.save()} title="Save (Ctrl+S)">
         Save
       </button>
@@ -44,6 +47,75 @@ export function ProjectBar() {
       >
         Save As…
       </button>
+    </div>
+  );
+}
+
+/** "Recent ▾": the last few projects saved or opened, one click to open. */
+function RecentMenu({ disabled }: { disabled: boolean }) {
+  const [list, setList] = useState<RecentProject[] | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const open = list !== null;
+
+  // Close on a click elsewhere or Esc.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setList(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setList(null);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const toggle = async () => {
+    if (open) return setList(null);
+    setList(await window.api.recentProjects().catch(() => []));
+  };
+  const pick = (r: RecentProject) => {
+    setList(null);
+    void useProjectStore.getState().open(r.path);
+  };
+
+  return (
+    <div className="recent-menu" ref={ref}>
+      <button
+        className={`btn${open ? ' active' : ''}`}
+        disabled={disabled}
+        onClick={() => void toggle()}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Open a recent project"
+      >
+        Recent ▾
+      </button>
+      {open && (
+        <div className="recent-list" role="menu">
+          {list.length === 0 ? (
+            <div className="recent-empty">Projects you save or open will show here.</div>
+          ) : (
+            list.map((r) => (
+              <button
+                key={r.path}
+                role="menuitem"
+                className={`recent-item${r.exists ? '' : ' missing'}`}
+                onClick={() => pick(r)}
+                title={r.path}
+              >
+                <span className="recent-name">
+                  {r.name}
+                  {!r.exists && <span className="recent-tag">not found</span>}
+                </span>
+                <span className="recent-folder">{r.folder}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
     </div>
   );
 }

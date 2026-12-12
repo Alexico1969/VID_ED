@@ -58,7 +58,7 @@ export async function resolveMedia(
 }
 
 /** Writes via a temp file + rename so a crash mid-save never leaves a half-written project. */
-async function writeAtomic(path: string, text: string): Promise<void> {
+export async function writeAtomic(path: string, text: string): Promise<void> {
   const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
   await writeFile(tmp, text, 'utf8');
   try {

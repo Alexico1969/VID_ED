@@ -8,6 +8,7 @@ import { renderBanners } from '../lib/bannerRaster';
 import { titlePng } from '../lib/titleRaster';
 import { isBanner } from '@shared/banner';
 import { usePlaybackStore } from './playback';
+import { useProjectStore } from './project';
 import { useTimelineStore } from './timeline';
 
 export type ExportStatus = 'idle' | 'choosing' | 'running' | 'done' | 'error' | 'cancelled';
@@ -129,8 +130,13 @@ export async function renderAllTitles(timeline: Timeline) {
   return { titles, banners };
 }
 
-/** Default file name: the first clip's name (without extension) plus "edit". */
+/**
+ * Default file name: the project's name once it has been saved, else the first clip's name
+ * (without extension) plus "edit".
+ */
 function suggestedName(): string {
+  const project = useProjectStore.getState();
+  if (project.path) return project.name;
   const clips = [...useTimelineStore.getState().timeline.clips].sort((a, b) => a.start - b.start);
   const first = clips.find((c) => c.kind !== 'audio') ?? clips[0];
   const base = first ? first.name.replace(/\.[^.]+$/, '') : 'Timeline';

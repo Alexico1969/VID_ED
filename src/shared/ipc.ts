@@ -3,6 +3,16 @@ import type { MediaInfo, Waveform } from './media';
 import type { ProjectFile, RecoveryInfo } from './project';
 
 /** IPC channel names shared by main, preload and renderer. */
+/** A project in the "Open recent" list. */
+export interface RecentProject {
+  path: string;
+  /** File name without the extension. */
+  name: string;
+  folder: string;
+  /** False when the file has been moved or deleted since. */
+  exists: boolean;
+}
+
 export const IpcChannels = {
   detectFfmpeg: 'ffmpeg:detect',
   openMediaDialog: 'media:open-dialog',
@@ -27,6 +37,8 @@ export const IpcChannels = {
   builtinClips: 'media:builtin-clips',
   stingers: 'media:stingers',
   openProjectDialog: 'project:open-dialog',
+  recentProjects: 'project:recent',
+  forgetRecent: 'project:forget-recent',
   saveProjectDialog: 'project:save-dialog',
   readProject: 'project:read',
   writeProject: 'project:write',
@@ -118,6 +130,10 @@ export interface VideoEdApi {
   findSiblings(path: string, names: string[]): Promise<Record<string, string>>;
 
   openProjectDialog(): Promise<string | null>;
+  /** The last few projects saved or opened, newest first. */
+  recentProjects(): Promise<RecentProject[]>;
+  /** Drops a project from the recent list (e.g. it was deleted). */
+  forgetRecent(path: string): Promise<void>;
   saveProjectDialog(suggestedName: string): Promise<string | null>;
   readProject(path: string): Promise<LoadedProject>;
   /** Saves atomically and clears the autosave. */
