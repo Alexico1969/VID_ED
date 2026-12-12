@@ -10,6 +10,9 @@ import { segments } from '@shared/effects';
 import type { Timeline, TitleStyle, Us } from '@shared/timeline';
 import { loadLogo } from './logoRaster';
 
+/** How much longer than its text the banner is drawn. */
+const BANNER_LENGTH = 1.5;
+
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
 const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
@@ -58,7 +61,9 @@ function layout(ctx: CanvasRenderingContext2D, style: TitleStyle, W: number, H: 
   }
   const slant = bandH * 0.5;
   const textX = bx + r + px * 0.55;
-  const x1 = Math.min(W * 0.94, Math.max(W * 0.34, textX + textW + px * 0.8 + slant));
+  // Long enough for the text, then half as long again so it reads as a banner, not a label.
+  const fit = Math.max(W * 0.34, textX + textW + px * 0.8 + slant) - bx;
+  const x1 = Math.min(W * 0.9, bx + fit * BANNER_LENGTH);
   return { px, sub, lines, bandH, top, cy, bx, r, x0: bx, x1, slant, textX };
 }
 
@@ -325,7 +330,7 @@ export async function bannerThumb(style: TitleStyle, w: number, h: number): Prom
   const small = blank(w, h);
   const sctx = small.getContext('2d')!;
   // Crop to the banner (lower left), keeping the tile's shape.
-  const cropW = W * 0.5;
+  const cropW = W * 0.72;
   const cropH = (cropW * h) / w;
   sctx.drawImage(big, W * 0.025, H * 0.8 - cropH / 2, cropW, cropH, 0, 0, w, h);
   return small.toDataURL('image/png');
