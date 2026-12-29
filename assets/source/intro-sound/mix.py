@@ -217,60 +217,33 @@ if brand == "forced-entry":
         put(accept, T["sub0"], -21, 0.5)
 
 else:
-    # --- Warp: a rising rush made from the torch, with the ship's drive under it.
-    W, D = T["warp"], T["drop"]
-    n = D - W
+    # Kept sparse on purpose: one sound for each thing you see, and quiet in between.
+    W, D, C, L, last = T["warp"], T["drop"], T["slice"], T["lock"], T["text1"]
+
+    # --- Warp: a single rush that rises and stops dead just before the ship appears.
+    n = D - W - 0.06
     rush = np.resize(torch, (round(n * SR), 2))
-    x = sweep(rush, band(pitch(np.concatenate([rush] * 2), 0.5), 40, 420)[: len(rush)] * 1.6, band(rush, 500, 9000) * 1.5, np.linspace(0, 1, 40) ** 2)
-    put(curve(x, (0, 0), (0.2, 0.3), (n * 0.6, 0.55), (n - 0.02, 1.5), (n, 0)), W, 3, 0.2)
-    t = np.arange(round(n * SR)) / SR
-    drive = np.tanh(2 * np.sin(2 * np.pi * np.cumsum(48 + 90 * (t / n) ** 2) / SR)) * (1 + 0.35 * np.sin(2 * np.pi * np.cumsum(7 + 20 * t / n) / SR))
-    put(fade(band(np.stack([drive, np.roll(drive, 300)], 1), 30, 700) * ((t / n) ** 1.2)[:, None], 0.01, 0.015), W, -13, 0.2)
-    # Its own chime played backwards, pulling towards the drop.
-    back = pitch(chime, 0.5)[::-1]
-    put(fade(back), D - len(back) / SR, -12, 0.5)
+    x = sweep(rush, band(rush, 60, 500), band(rush, 300, 6000), np.linspace(0, 1, 40) ** 2)
+    put(curve(x, (0, 0), (n * 0.5, 0.25), (n - 0.03, 1.3), (n, 0)), W, 5, 0.1)
 
-    # --- Out of warp: the first dramatic hit peaks as the ship appears.
-    put(curve(secs(dramatic, 0.3, 4.2), (0, 0), (0.1, 1)), D - 0.42, 4, 0.25)
-    hit(D, 0, 36, metal=False)
-    tail = noise(1.6)
-    put(fade(band(tail, 40, 900) * np.exp(-np.arange(len(tail)) / SR * 3.2)[:, None], 0.001), D, -5, 0.4)
-    idle = T["lock"] - D + 0.6
-    engine = band(pitch(torch, 0.4), 45, 380)[: round(idle * SR)]
-    put(curve(engine, (0, 0), (0.15, 1.6), (idle - 0.7, 1.2), (idle, 0)), D, 5)
+    # --- Out of warp: one deep drum hit, left to ring.
+    put(pitch(drum, 0.55), D - 0.05 / 0.55, 2, 0.35)
+    put(sub(38, 1.0), D, -7)
 
-    # --- The slice: a blade of light from left to right.
-    C = T["slice"]
-    put(whoosh(0.75, 0.16, 900, 13000, -0.9, 0.9), C - 0.08, 10, 0.4)
-    t = np.arange(round(0.9 * SR)) / SR
-    zing = sum(np.sin(2 * np.pi * np.cumsum(f * (1 + 0.5 * np.exp(-9 * t))) / SR) / (i + 1) for i, f in enumerate((1760, 2637, 3520, 5274)))
-    p = np.interp(t, [0, 0.16], [-0.8, 0.8])
-    put(fade(zing[:, None] * np.exp(-6 * t)[:, None] * np.stack([np.minimum(1, 1 - p), np.minimum(1, 1 + p)], 1), 0.004), C, -19, 0.8)
-    put(sub(60, 0.5), C + 0.05, -10, 0.2)
+    # --- The slice: one swipe from left to right.
+    put(whoosh(0.42, 0.13, 1200, 12000, -0.9, 0.9), C - 0.06, 15, 0.2)
 
-    # --- The halves slide in from both sides and lock.
-    L = T["lock"]
-    slide = L - C - 0.1
-    put(whoosh(slide + 0.05, slide, 200, 5200, -0.9, -0.2), L - slide, 4, 0.2)
-    put(whoosh(slide + 0.05, slide, 260, 6000, 0.9, 0.2), L - slide, 4, 0.2)
-    hit(L, 1, 42)
-    put(curve(secs(dramatic, 4.75, 8.6), (0, 0), (0.1, 1)), L - 0.25, 2, 0.25)
-    put(pan(steel(620, 1.8, 3), -0.1), L, -13, 0.8)
+    # --- The halves lock: one metal clunk.
+    put(fade(pitch(secs(hatch, 0.165, 0.6), 0.7)), L - 0.025 / 0.7, -1, 0.3)
+    put(sub(46, 0.5), L, -10)
 
-    # --- The name: the chime climbs through its own key, a note a letter.
-    last = T["text1"]
-    ladder = [0, 3, 5, 7, 10, 12, 15, 12, 15, 17, 19, 22, 24]
-    for i, s in enumerate(ladder):
-        note = pitch(secs(chime, 0.01, 1.2), 0.5 * 2 ** (s / 12))
-        note = band(curve(note, (0, 1), (0.35, 0.35), (0.9, 0)), 250)
-        put(pan(note, -0.5 + i / 12), T["text0"] + (last - T["text0"]) * i / len(ladder), -15, 0.6)
-    # The last hit, with the chord underneath in three octaves, ringing out.
-    hit(last, -2, 44, metal=False)
-    put(curve(secs(dramatic, 9.1, 13), (0, 0), (0.08, 1)), last - 0.2, 2, 0.3)
-    for r, db in ((0.25, -8), (0.5, -9), (1.0, -17)):
-        put(curve(pitch(chime, r), (0, 1), (2.6, 0.6), (4.5, 0)), last, db, 0.9)
-    if T["sub"]:
-        put(accept, T["sub0"], -20, 0.6)
+    # --- The name: four soft notes up the chime's own chord, then the chord itself.
+    for i, s in enumerate((0, 3, 7, 12)):
+        note = pitch(secs(chime, 0.01, 1.0), 0.5 * 2 ** (s / 12))
+        note = band(curve(note, (0, 1), (0.22, 0.3), (0.42, 0)), 300)
+        put(note, T["text0"] + (last - T["text0"]) * i / 4, -14, 0.25)
+    put(curve(pitch(chime, 0.5), (0, 1), (1.6, 0.5), (2.6, 0)), last, -5, 0.5)
+    put(drum, last - 0.05, -2, 0.35)
 
 # --- The hall: 2.2 s of decaying noise, its highs dying first.
 n = round(2.2 * SR)
@@ -283,7 +256,7 @@ hall = np.fft.irfft(np.fft.rfft(wet, size, axis=0) * np.fft.rfft(ir, size, axis=
 mix = dry + hall * 0.42
 mix = band(mix, 26)
 
-# Fades, then the level: loudness as the other intros, peaks rounded off below -1.5 dB.
+# Fades, then the level: an even loudness, peaks held below -2 dB.
 tail = T["fade"] or 0.6
 g = np.minimum(1, np.minimum(np.arange(N) / 240, (N - np.arange(N)) / (tail * SR)))
 mix *= g[:, None]
@@ -315,11 +288,13 @@ def limit(x, top=0.78):
     return x * np.interp(np.arange(len(x)), (np.arange(len(need)) + 0.5) * k, need)[:, None]
 
 
+# The sparse mix sits a little lower: its hits would be squashed at the same loudness.
+target = -16.5 if brand == "forced-entry" else -18
 gain = 0.25 / np.sqrt((mix**2).mean())
 for _ in range(5):
     y = limit(mix * gain)
     write(y)
     now = loudness()
-    gain *= 10 ** ((-16.5 - now) / 20)
+    gain *= 10 ** ((target - now) / 20)
 print(f"{brand} {clip}: {now} LUFS, peak {20 * np.log10(np.abs(y).max()):.1f} dB, "
       f"limiter at most {20 * np.log10((np.abs(mix * gain).max() + 1e-9) / 0.78):.1f} dB")
