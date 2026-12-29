@@ -3,8 +3,9 @@
  * audio levels. Everything here is pure; applying a preset is one timeline edit (one undo step).
  */
 import { BANNERS } from '@shared/banner';
-import { TEXT_FX } from '@shared/textFx';
-import { BLOCK_STYLES } from '@shared/block';
+import { blockTextColor, BLOCK_STYLES } from '@shared/block';
+import { BRANDS } from '@shared/brand';
+import { textFxInfo } from '@shared/textFx';
 import { MIN_DB, NEUTRAL_COLOR } from '@shared/effects';
 import type {
   BlockStyle,
@@ -39,18 +40,35 @@ export interface TextPreset {
   style: Partial<TitleStyle> & { text: string };
   /** Shown on hover. */
   hint?: string;
+  /** Heading it's listed under. */
+  group: string;
 }
 
-function textFx(template: TextFxTemplate, text: string, size: number): TextPreset {
-  const { label, hint, color } = TEXT_FX[template];
-  const style = { text, size, color, position: 'center', bold: true, template } as const;
-  return { id: template, label, hint, style };
+/** Ids and saved looks of the first brand (F0rced Entry) carry no brand. */
+const branded = (brand: LogoBrand) => (brand === 'forced-entry' ? {} : { brand });
+const idFor = (id: string, brand: LogoBrand) => (brand === 'forced-entry' ? id : `${id}-${brand}`);
+
+function textFx(
+  template: TextFxTemplate,
+  text: string,
+  size: number,
+  brand: LogoBrand = 'forced-entry',
+): TextPreset {
+  const { label, hint, color } = textFxInfo(template, brand);
+  return {
+    id: idFor(template, brand),
+    label,
+    hint,
+    group: BRANDS[brand].label,
+    style: { text, size, color, position: 'center', bold: true, template, ...branded(brand) },
+  };
 }
 
 export const TEXT_PRESETS: readonly TextPreset[] = [
   {
     id: 'molloy-banner',
     label: 'Molloy banner',
+    group: 'Molloy',
     style: {
       text: 'Name Surname\nComputer Science',
       size: 0.05,
@@ -62,7 +80,8 @@ export const TEXT_PRESETS: readonly TextPreset[] = [
   },
   {
     id: 'forced-entry-banner',
-    label: 'F0rced Entry',
+    label: 'F0rced banner',
+    group: BRANDS['forced-entry'].label,
     style: {
       text: 'Pilot Name\nF0rced Entry',
       size: 0.05,
@@ -77,20 +96,46 @@ export const TEXT_PRESETS: readonly TextPreset[] = [
   textFx('fx-lock', 'TARGET LOCKED', 0.09),
   textFx('fx-torch', 'F0RCED ENTRY', 0.13),
   textFx('fx-warp', 'ENTERING WARP', 0.11),
-  { id: 'title', label: 'Title', style: { text: 'Title', size: 0.09, position: 'center' } },
+  {
+    id: 'slyce-alliance-banner',
+    label: 'Slyce banner',
+    group: BRANDS['slyce-alliance'].label,
+    style: {
+      text: 'Pilot Name\nSlyce Alliance',
+      size: 0.05,
+      color: BANNERS['slyce-alliance-banner'].text,
+      position: 'lower-third',
+      bold: true,
+      template: 'slyce-alliance-banner',
+    },
+  },
+  textFx('fx-terminal', 'INCOMING TRANSMISSION', 0.06, 'slyce-alliance'),
+  textFx('fx-decrypt', 'ACCESS GRANTED', 0.1, 'slyce-alliance'),
+  textFx('fx-lock', 'TARGET LOCKED', 0.09, 'slyce-alliance'),
+  textFx('fx-torch', 'SLYCE ALLIANCE', 0.13, 'slyce-alliance'),
+  textFx('fx-warp', 'ENTERING WARP', 0.11, 'slyce-alliance'),
+  {
+    id: 'title',
+    label: 'Title',
+    group: 'Plain',
+    style: { text: 'Title', size: 0.09, position: 'center' },
+  },
   {
     id: 'headline',
     label: 'Headline',
+    group: 'Plain',
     style: { text: 'BIG NEWS', size: 0.16, position: 'center', bold: true },
   },
   {
     id: 'lower-third',
     label: 'Lower third',
+    group: 'Plain',
     style: { text: 'Name Surname', size: 0.055, position: 'lower-third', background: true },
   },
   {
     id: 'subtitle',
     label: 'Subtitle',
+    group: 'Plain',
     style: {
       text: 'Subtitle text',
       size: 0.045,
@@ -102,21 +147,25 @@ export const TEXT_PRESETS: readonly TextPreset[] = [
   {
     id: 'top-caption',
     label: 'Top caption',
+    group: 'Plain',
     style: { text: 'Caption', size: 0.05, position: 'top', background: true },
   },
   {
     id: 'callout',
     label: 'Callout',
+    group: 'Plain',
     style: { text: 'Look!', size: 0.12, position: 'center', color: '#ffd400' },
   },
   {
     id: 'chapter',
     label: 'Chapter',
+    group: 'Plain',
     style: { text: 'Chapter One', size: 0.07, position: 'top', bold: false },
   },
   {
     id: 'end',
     label: 'The End',
+    group: 'Plain',
     style: { text: 'The End', size: 0.11, position: 'center', bold: false },
   },
 ];
@@ -128,18 +177,24 @@ function block(
   text: string,
   w: number,
   h: number,
-  { id = style as string, label = BLOCK_STYLES[style].label } = {},
+  {
+    id = style as string,
+    label = BLOCK_STYLES[style].label,
+    brand = 'forced-entry' as LogoBrand,
+  } = {},
 ): TextPreset {
   const { hint } = BLOCK_STYLES[style];
   return {
-    id: `block-${id}`,
+    id: idFor(`block-${id}`, brand),
     label,
     hint,
+    group: BRANDS[brand].label,
     style: {
       text,
       size: 0.05,
-      color: style === 'classified' ? '#ff3b22' : '#f3ebdb',
+      color: blockTextColor(style, brand),
       bold: true,
+      ...branded(brand),
       block: { style, x: (1 - w) / 2, y: (1 - h) / 2, w, h },
     },
   };
@@ -156,6 +211,17 @@ export const BLOCK_PRESETS: readonly TextPreset[] = [
   }),
   block('emblem', '', 0.24, 0.3),
   block('blackout', '', 0.3, 0.12),
+  block('steel', '', 0.3, 0.2, { brand: 'slyce-alliance' }),
+  block('hazard', 'RESTRICTED', 0.3, 0.2, { brand: 'slyce-alliance' }),
+  block('classified', 'CLASSIFIED', 0.3, 0.12, { label: 'Classified', brand: 'slyce-alliance' }),
+  block('classified', 'SLYCE ALLIANCE IS RECRUITING', 0.66, 0.12, {
+    id: 'recruiting',
+    label: 'Recruiting',
+    brand: 'slyce-alliance',
+  }),
+  block('emblem', '', 0.24, 0.3, { brand: 'slyce-alliance' }),
+  block('emblem', '', 0.5, 0.24, { id: 'logo', label: 'Full logo', brand: 'slyce-alliance' }),
+  block('blackout', '', 0.3, 0.12, { brand: 'slyce-alliance' }),
 ];
 
 // --- Clip effects ----------------------------------------------------------------------------
@@ -177,6 +243,8 @@ export interface ClipEffect {
   tab: EffectTab;
   label: string;
   hint: string;
+  /** Heading it's listed under, in tabs that have them. */
+  group?: string;
   /** Filters: the colour they set (also used for the tile's preview). */
   color?: ClipColor;
   /** Speed presets. */
@@ -222,6 +290,7 @@ function crossfade(seconds: number): ClipEffect {
     id: `crossfade-${seconds}`,
     tab: 'transitions',
     label: `Crossfade ${seconds} s`,
+    group: 'Basic',
     hint: 'Blends one clip into the next across the cut (picture and sound).',
     cut: true,
     accepts: (c, tl) => !!cutFor(tl, c),
@@ -238,11 +307,13 @@ function crossfade(seconds: number): ClipEffect {
  */
 function logo(seconds: number, brand: LogoBrand | 'molloy' = 'molloy'): ClipEffect {
   const molloy = brand === 'molloy';
+  const names = molloy ? { label: 'Molloy', short: 'Logo' } : BRANDS[brand];
   return {
     id: molloy ? `logo-${seconds}` : `logo-${brand}-${seconds}`,
     tab: 'transitions',
-    label: `${molloy ? 'Logo' : 'F0rced'} ${seconds} s`,
-    hint: `The ${molloy ? 'Molloy' : 'F0rced Entry'} logo zooms in over the cut, dipping through black (replaces a crossfade).`,
+    label: `${names.short} ${seconds} s`,
+    group: names.label,
+    hint: `The ${names.label} logo zooms in over the cut, dipping through black (replaces a crossfade).`,
     cut: true,
     brand,
     accepts: visual,
@@ -254,11 +325,12 @@ function logo(seconds: number, brand: LogoBrand | 'molloy' = 'molloy'): ClipEffe
 }
 
 /** A stinger (pre-rendered 3D clip) over the cut, or over the clip's own start when nothing touches it. */
-function stinger(id: string, label: string, hint: string): ClipEffect {
+function stinger(id: string, group: string, label: string, hint: string): ClipEffect {
   return {
     id: `stinger-${id}`,
     tab: 'transitions',
     label,
+    group,
     hint: `${hint} (replaces other transitions).`,
     cut: true,
     stinger: id,
@@ -275,6 +347,7 @@ function fade(id: string, label: string, hint: string, inS: number, outS: number
     id,
     tab: 'transitions',
     label,
+    group: 'Basic',
     hint,
     accepts: () => true,
     apply: (tl, c) =>
@@ -333,6 +406,7 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
   crossfade(2),
   stinger(
     'molloy-3d',
+    'Molloy',
     '3D logo',
     'The 3D Molloy logo flies in, holds, and rushes the camera to hide the cut, with sound',
   ),
@@ -340,15 +414,25 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
   logo(2),
   stinger(
     'forced-entry-3d',
+    BRANDS['forced-entry'].label,
     'F0rced 3D',
     'The F0rced Entry flame spins in, the swords slam together, and the burning flame rushes the camera to hide the cut, with sound',
   ),
   logo(1, 'forced-entry'),
   logo(2, 'forced-entry'),
+  stinger(
+    'slyce-alliance-3d',
+    BRANDS['slyce-alliance'].label,
+    'Slyce 3D',
+    'The two halves of the Slyce Alliance S spin in from either side, lock together, and rush the camera to hide the cut, with sound',
+  ),
+  logo(1, 'slyce-alliance'),
+  logo(2, 'slyce-alliance'),
   {
     id: 'dip-black',
     tab: 'transitions',
     label: 'Dip to black',
+    group: 'Basic',
     hint: 'Fades out to black, then fades the next clip in (1 s in total).',
     cut: true,
     accepts: (c, tl) => !!cutFor(tl, c),
@@ -366,6 +450,7 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
     id: 'no-transition',
     tab: 'transitions',
     label: 'Remove',
+    group: 'Basic',
     hint: 'Clears the clip’s fades, crossfade and logo transitions.',
     accepts: (c) => !!(c.fadeInUs || c.fadeOutUs || c.transitionInUs || c.logoInUs || c.stinger),
     apply: (tl, c) =>
@@ -426,6 +511,16 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
   level('normal', '0 dB', 'Original level (replaces keyframes).', 0),
   level('louder', '+6 dB', 'Twice as loud (replaces keyframes).', 6),
 ];
+
+/** Presets by heading, in order of first appearance; one unnamed group where there are none. */
+export function grouped<T extends { group?: string }>(items: readonly T[]) {
+  const out = new Map<string, T[]>();
+  for (const item of items) {
+    const key = item.group ?? '';
+    out.set(key, [...(out.get(key) ?? []), item]);
+  }
+  return [...out];
+}
 
 export const effectById = (id: string) => CLIP_EFFECTS.find((e) => e.id === id);
 export const textPresetById = (id: string) =>

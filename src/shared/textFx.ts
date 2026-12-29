@@ -1,6 +1,6 @@
 /**
- * Animated text effects: a title that arrives, sits, and leaves with an animation (F0rced Entry
- * style, space themed). This module is the timing, shared by the preview and the exporter; the
+ * Animated text effects: a title that arrives, sits, and leaves with an animation (space
+ * themed, in the colours of F0rced Entry or Slyce Alliance). This module is the timing, shared by the preview and the exporter; the
  * renderer draws each frame (`lib/textFxRaster.ts`).
  *
  * Everything counts in frames of the sequence from the title's start, so the preview shows
@@ -8,7 +8,7 @@
  * (e.g. a blinking cursor; 1 when it stands still), and the outro.
  */
 import type { Rational } from './media';
-import type { TextFxTemplate, TitleStyle, Us } from './timeline';
+import type { LogoBrand, TextFxTemplate, TitleStyle, Us } from './timeline';
 
 export interface TextFxDef {
   label: string;
@@ -70,12 +70,29 @@ export const TEXT_FX: Readonly<Record<TextFxTemplate, TextFxDef>> = {
   },
 };
 
+/** What differs in Slyce Alliance's version of an effect. */
+const SLYCE_FX: Readonly<Record<TextFxTemplate, Partial<TextFxDef>>> = {
+  'fx-terminal': { color: '#a3a8ff' },
+  'fx-decrypt': { color: '#eef0f6' },
+  'fx-lock': { color: '#eef0f6' },
+  'fx-torch': {
+    label: 'Laser cut',
+    hint: 'A mining laser cuts out each letter, which glows and cools.',
+    color: '#eef0f6',
+  },
+  'fx-warp': { color: '#eef0f6' },
+};
+
+/** An effect as `brand` has it. */
+export const textFxInfo = (id: TextFxTemplate, brand?: LogoBrand): TextFxDef =>
+  brand === 'slyce-alliance' ? { ...TEXT_FX[id], ...SLYCE_FX[id] } : TEXT_FX[id];
+
 export const isTextFxTemplate = (v: unknown): v is TextFxTemplate =>
   typeof v === 'string' && Object.hasOwn(TEXT_FX, v);
 
 /** The effect of a title, or undefined for plain titles and banners. */
 export const textFxDef = (s: TitleStyle | undefined): TextFxDef | undefined =>
-  isTextFxTemplate(s?.template) ? TEXT_FX[s.template] : undefined;
+  isTextFxTemplate(s?.template) ? textFxInfo(s.template, s.brand) : undefined;
 
 export interface TextFxFrames {
   /** Length of a frame. */

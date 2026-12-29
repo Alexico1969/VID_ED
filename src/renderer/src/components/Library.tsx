@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cssFilter, DEFAULT_TITLE, isNeutralColor, NEUTRAL_COLOR, speedOf } from '@shared/effects';
 import type { Clip, ClipColor, TitleStyle } from '@shared/timeline';
 import {
@@ -7,6 +7,7 @@ import {
   LIBRARY_TABS,
   TEXT_PRESETS,
   BLOCK_PRESETS,
+  grouped,
   type EffectTab,
   type ClipEffect,
   type LibraryTab,
@@ -20,6 +21,7 @@ import { blockThumb } from '../lib/blockRaster';
 import { textFxThumb } from '../lib/textFxRaster';
 import forcedEntryStinger from '../assets/stinger-forced-entry-3d.jpg';
 import molloyStinger from '../assets/stinger-molloy-3d.jpg';
+import slyceStinger from '../assets/stinger-slyce-alliance-3d.jpg';
 import { effectContext, itemForMedia, useMediaStore } from '../state/media';
 import { useTimelineStore } from '../state/timeline';
 import { showOnTimeline, useUiStore, type LibraryDrag } from '../state/ui';
@@ -32,6 +34,7 @@ const LIBRARY_DRAG_TYPE = 'application/x-videoed-library';
 const STINGER_THUMBS: Record<string, string> = {
   'molloy-3d': molloyStinger,
   'forced-entry-3d': forcedEntryStinger,
+  'slyce-alliance-3d': slyceStinger,
 };
 
 // --- Rail ------------------------------------------------------------------------------------
@@ -207,19 +210,29 @@ function PresetPanel({ tab }: { tab: Exclude<LibraryTab, 'media' | 'key'> }) {
       <p className="library-hint">{hint}</p>
       <div className={`tile-grid ${tab}`}>
         {tab === 'text' || tab === 'blocks'
-          ? (tab === 'text' ? TEXT_PRESETS : BLOCK_PRESETS).map((p) => (
-              <Tile
-                key={p.id}
-                drag={{ type: 'text', id: p.id }}
-                label={p.label}
-                title={`${p.label}: ${p.hint ? `${p.hint} Click` : 'click'} to add at the playhead`}
-                onClick={() => addText(p)}
-              >
-                <TextPreview preset={p} />
-              </Tile>
+          ? grouped(tab === 'text' ? TEXT_PRESETS : BLOCK_PRESETS).map(([name, presets]) => (
+              <Fragment key={name}>
+                <h3 className="tile-group">{name}</h3>
+                {presets.map((p) => (
+                  <Tile
+                    key={p.id}
+                    drag={{ type: 'text', id: p.id }}
+                    label={p.label}
+                    title={`${p.label}: ${p.hint ? `${p.hint} Click` : 'click'} to add at the playhead`}
+                    onClick={() => addText(p)}
+                  >
+                    <TextPreview preset={p} />
+                  </Tile>
+                ))}
+              </Fragment>
             ))
-          : CLIP_EFFECTS.filter((e) => e.tab === tab).map((e) => (
-              <EffectTile key={e.id} effect={e} onClick={() => run(e)} />
+          : grouped(CLIP_EFFECTS.filter((e) => e.tab === tab)).map(([name, effects]) => (
+              <Fragment key={name}>
+                {name && <h3 className="tile-group">{name}</h3>}
+                {effects.map((e) => (
+                  <EffectTile key={e.id} effect={e} onClick={() => run(e)} />
+                ))}
+              </Fragment>
             ))}
       </div>
       {tab === 'filters' && (

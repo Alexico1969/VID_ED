@@ -8,7 +8,7 @@ import { textFxDef } from '@shared/textFx';
 import { textFxCanvas } from '../lib/textFxRaster';
 import { blockPicture } from '../lib/blockRaster';
 import { bannerCanvas } from '../lib/bannerRaster';
-import { drawLogo, logoImage } from '../lib/logoRaster';
+import { drawLogo, fullLogo, logoImage } from '../lib/logoRaster';
 import { titleCanvas } from '../lib/titleRaster';
 import { frameDuration, timelineEnd } from '../timeline/ops';
 import {
@@ -519,7 +519,7 @@ export class TimelineEngine {
     if (spans.length > 0) {
       for (const span of spans) {
         const brand = span.clip.logoBrand;
-        const img = logoImage(brand, () => this.requestFrame());
+        const img = logoImage(fullLogo(brand), () => this.requestFrame());
         if (img) drawLogo(ctx, img, W, H, logoStateAt(logoProgress(span, this.timeUs)), brand);
       }
     }

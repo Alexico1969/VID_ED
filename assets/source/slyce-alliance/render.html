@@ -1,0 +1,116 @@
+<!doctype html>
+<meta charset="utf-8" />
+<script type="module">
+  import { drawFull, drawHalf, readLogo } from './emblem.mjs';
+  import { createScene, W, H } from './scene.mjs';
+  import { TIMES } from './times.mjs';
+  const { ipcRenderer } = require('electron');
+  const { spawn } = require('node:child_process');
+  const fs = require('node:fs');
+  const FPS = 30;
+  const [mode, ...rest] = JSON.parse(new URLSearchParams(location.search).get('args'));
+
+  const make = (w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return [c, c.getContext('2d', { willReadFrequently: true })];
+  };
+  const save = async (c, path) => {
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    fs.writeFileSync(path, Buffer.from(await blob.arrayBuffer()));
+  };
+
+  async function main() {
+    await document.fonts.load('700 96px Bahnschrift');
+    const ship = new Image();
+    ship.src = './ship.png';
+    await ship.decode();
+    const logo = readLogo(await (await fetch('./logo.svg')).text());
+    if (mode === 'logo') {
+      const full = rest[0] === 'full';
+      const k = full ? 0.4 : 0.6; // from logo units
+      const [c, x] = full ? make(2408, 524) : make(846, 774);
+      x.scale(k, k);
+      if (full) {
+        x.translate(-220, -160);
+        drawFull(x, logo, ship);
+      } else {
+        x.translate(-220, -167);
+        drawHalf(x, logo, 'top');
+        drawHalf(x, logo, 'bottom');
+      }
+      await save(c, rest[1]);
+    } else if (mode === 'still') {
+      const [c, x] = make(W, H);
+      const draw = createScene(logo, ship, TIMES[rest[0]]);
+      for (const t of rest[1].split(',')) {
+        draw(x, Number(t));
+        await save(c, rest[2].replace('%', t.padStart(4, '0')));
+      }
+    } else {
+      const T = TIMES[rest[0]];
+      const [, x] = make(W, H);
+      const draw = createScene(logo, ship, T);
+      const total = Math.round(T.dur * FPS);
+      const ff = spawn('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgba',
+        '-s',
+        `${W}x${H}`,
+        '-r',
+        `${FPS}`,
+        '-i',
+        '-',
+        '-i',
+        rest[1],
+        '-vf',
+        'scale=out_color_matrix=bt709:out_range=tv',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'medium',
+        '-crf',
+        '17',
+        '-pix_fmt',
+        'yuv420p',
+        '-colorspace',
+        'bt709',
+        '-color_primaries',
+        'bt709',
+        '-color_trc',
+        'bt709',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '192k',
+        '-t',
+        `${T.dur}`,
+        '-movflags',
+        '+faststart',
+        rest[2],
+      ]);
+      let err = '';
+      ff.stderr.on('data', (d) => (err += d));
+      const ended = new Promise((r) => ff.on('close', r));
+      for (let k = 0; k < total; k++) {
+        draw(x, k / FPS);
+        const px = x.getImageData(0, 0, W, H).data;
+        if (!ff.stdin.write(Buffer.from(px.buffer)))
+          await new Promise((r) => ff.stdin.once('drain', r));
+      }
+      ff.stdin.end();
+      if ((await ended) !== 0) throw new Error(err);
+    }
+    return 'ok';
+  }
+  main().then(
+    (m) => ipcRenderer.send('done', m, 0),
+    (e) => ipcRenderer.send('done', String(e.stack ?? e), 1),
+  );
+</script>

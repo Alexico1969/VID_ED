@@ -119,6 +119,26 @@ describe('cut transitions', () => {
     expect(on('stinger-forced-entry-3d').stinger).toBe('forced-entry-3d');
   });
 
+  it('has everything F0rced Entry has for Slyce Alliance too', () => {
+    const r = applyEffect(t, fx('logo-slyce-alliance-2'), ['b'], ctx, 'start').timeline;
+    expect(get(r, 'b')).toMatchObject({ logoInUs: 2 * S, logoBrand: 'slyce-alliance' });
+    const s = applyEffect(r, fx('stinger-slyce-alliance-3d'), ['b'], ctx, 'start').timeline;
+    expect(get(s, 'b').stinger).toBe('slyce-alliance-3d');
+    expect(get(s, 'b').logoBrand).toBeUndefined();
+    const mine = (list: readonly { group?: string; label: string }[], group: string) =>
+      list.filter((p) => p.group === group);
+    for (const list of [CLIP_EFFECTS, TEXT_PRESETS, BLOCK_PRESETS])
+      expect(mine(list, 'Slyce Alliance').length).toBeGreaterThanOrEqual(
+        mine(list, 'F0rced Entry').length,
+      );
+    // Its text effects and blocks carry the brand; F0rced Entry's stay as they were saved before.
+    for (const p of [...TEXT_PRESETS, ...BLOCK_PRESETS])
+      if (p.style.block || p.style.template?.startsWith('fx-'))
+        expect(p.style.brand, p.id).toBe(
+          p.group === 'Slyce Alliance' ? 'slyce-alliance' : undefined,
+        );
+  });
+
   it('logo skips audio clips', () => {
     const a = tl(['s', 'a1', 0, 2, 'audio']);
     expect(applyEffect(a, fx('logo-1'), ['s'], ctx).applied).toBe(0);

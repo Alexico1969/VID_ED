@@ -37,6 +37,13 @@ export const STINGERS: readonly StingerDef[] = [
     cutUs: 2_333_333,
     durationUs: 3_010_000,
   },
+  {
+    id: 'slyce-alliance-3d',
+    label: 'Slyce Alliance 3D logo',
+    file: 'slyce-alliance-3d.webm',
+    cutUs: 2_333_333,
+    durationUs: 3_010_000,
+  },
 ];
 
 export const stingerDef = (id: string | undefined) => STINGERS.find((s) => s.id === id);

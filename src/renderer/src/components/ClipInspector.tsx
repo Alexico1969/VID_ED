@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { bannerDesign } from '@shared/banner';
-import { BLOCK_STYLES, clampRect } from '@shared/block';
-import { TEXT_FX, textFxDef } from '@shared/textFx';
+import { blockTextColor, BLOCK_STYLES, clampRect } from '@shared/block';
+import { BRANDS } from '@shared/brand';
+import { TEXT_FX, textFxDef, textFxInfo } from '@shared/textFx';
 import { STINGERS } from '@shared/stinger';
 import { MAX_LOGO_US } from '@shared/logoTransition';
 import {
@@ -19,8 +20,10 @@ import type {
   BlockStyle,
   Clip,
   ClipColor,
+  LogoBrand,
   TextFxTemplate,
   TitlePosition,
+  TitleStyle,
 } from '@shared/timeline';
 import { formatDuration } from '../lib/format';
 import { formatTimecode, frameAt } from '../lib/timecode';
@@ -184,11 +187,15 @@ export function ClipInspector({ clip }: { clip: Clip }) {
                     <select
                       value={clip.logoBrand ?? 'molloy'}
                       onChange={(e) =>
-                        update(clip.id, { logoBrand: e.target.value as 'molloy' | 'forced-entry' })
+                        update(clip.id, { logoBrand: e.target.value as LogoBrand | 'molloy' })
                       }
                     >
                       <option value="molloy">Molloy</option>
-                      <option value="forced-entry">F0rced Entry</option>
+                      {Object.entries(BRANDS).map(([id, b]) => (
+                        <option key={id} value={id}>
+                          {b.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
@@ -281,6 +288,37 @@ function VolumeSection({ clip, playheadUs }: { clip: Clip; playheadUs: number })
   );
 }
 
+/** Whose colours a text effect or block has. Text still in the old look's own colour follows. */
+function LookField(props: {
+  title: TitleStyle;
+  colorIn: (brand: LogoBrand) => string;
+  onChange: (patch: Partial<TitleStyle>) => void;
+}) {
+  const { title, colorIn, onChange } = props;
+  const now = title.brand ?? 'forced-entry';
+  return (
+    <label>
+      Look{' '}
+      <select
+        value={now}
+        onChange={(e) => {
+          const brand = e.target.value as LogoBrand;
+          onChange({
+            brand,
+            ...(title.color === colorIn(now) ? { color: colorIn(brand) } : {}),
+          });
+        }}
+      >
+        {Object.entries(BRANDS).map(([id, b]) => (
+          <option key={id} value={id}>
+            {b.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function BlockSection({ clip }: { clip: Clip }) {
   const title = clip.title!;
   const block = title.block!;
@@ -327,6 +365,11 @@ function BlockSection({ clip }: { clip: Clip }) {
             ))}
           </select>
         </label>
+        <LookField
+          title={title}
+          colorIn={(brand) => blockTextColor(block.style, brand)}
+          onChange={set}
+        />
       </div>
       <p className="hint">
         Drag the block in the viewer to move it, and its edges or corners to stretch it. Hold Alt to
@@ -406,13 +449,18 @@ function TitleSection({ clip }: { clip: Clip }) {
                 value={title.template}
                 onChange={(e) => set({ template: e.target.value as TextFxTemplate })}
               >
-                {Object.entries(TEXT_FX).map(([id, d]) => (
+                {(Object.keys(TEXT_FX) as TextFxTemplate[]).map((id) => (
                   <option key={id} value={id}>
-                    {d.label}
+                    {textFxInfo(id, title.brand).label}
                   </option>
                 ))}
               </select>
             </label>
+            <LookField
+              title={title}
+              colorIn={(brand) => textFxInfo(title.template as TextFxTemplate, brand).color}
+              onChange={set}
+            />
           </div>
           <p className="hint">{fx.hint}</p>
         </>

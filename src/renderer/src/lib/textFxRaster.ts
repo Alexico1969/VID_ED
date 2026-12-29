@@ -8,10 +8,10 @@ import {
   type TextFxMoment,
 } from '@shared/textFx';
 import type { TextFxTemplate, Timeline, TitleStyle, Us } from '@shared/timeline';
+import { fxPalette } from './fxPalette';
 
 const DISPLAY = '"Bahnschrift", "Segoe UI", system-ui, sans-serif';
 const MONO = '"Consolas", "Cascadia Mono", monospace';
-const RED = '#d8200f';
 
 /** Vertical centre of the text for each position, as for plain titles. */
 const ANCHOR: Record<TitleStyle['position'], number> = {
@@ -162,6 +162,7 @@ const order = (i: number, seed: number) => hash(i * 3.7 + seed);
 // --- 1. Terminal ---------------------------------------------------------------------------
 
 function drawTerminal(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMoment) {
+  const P = fxPalette(style.brand);
   const L = layout(ctx, style, W, H, {
     family: MONO,
     spacing: 0,
@@ -204,7 +205,7 @@ function drawTerminal(ctx: Ctx, style: TitleStyle, W: number, H: number, m: Text
   const r = px * 0.22;
   ctx.save();
   glow(ctx, blend(style.color, style.color, 0, 0.45), px * 0.5);
-  ctx.fillStyle = 'rgba(14, 5, 4, 0.93)';
+  ctx.fillStyle = P.screen;
   ctx.beginPath();
   ctx.roundRect(x0, y0, x1 - x0, y1 - y0, r);
   ctx.fill();
@@ -218,11 +219,11 @@ function drawTerminal(ctx: Ctx, style: TitleStyle, W: number, H: number, m: Text
   g.addColorStop(1, blend(style.color, style.color, 0, 0));
   ctx.fillStyle = g;
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  // Title bar: a red strip with three lights.
-  ctx.fillStyle = 'rgba(150, 18, 10, 0.85)';
+  // Title bar: a coloured strip with three lights.
+  ctx.fillStyle = P.bar;
   ctx.fillRect(x0, y0, x1 - x0, bar);
   for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = i === 0 ? '#ffd9c8' : 'rgba(20, 4, 3, 0.7)';
+    ctx.fillStyle = i === 0 ? P.lamp : P.lampOff;
     ctx.fillRect(x1 - pad * 0.6 - i * bar * 0.75, y0 + bar * 0.32, bar * 0.36, bar * 0.36);
   }
 
@@ -235,7 +236,7 @@ function drawTerminal(ctx: Ctx, style: TitleStyle, W: number, H: number, m: Text
     const isPrompt = c.i === 0;
     if (!isPrompt && c.i >= shown) break;
     const fresh = m.part === 'in' && !isPrompt ? clamp01(1 - (shown - c.i) / 3) : 0;
-    ctx.fillStyle = blend(isPrompt ? RED : style.color, '#ffffff', fresh * 0.85);
+    ctx.fillStyle = blend(isPrompt ? P.accent : style.color, '#ffffff', fresh * 0.85);
     glow(ctx, style.color, px * (0.18 + 0.3 * fresh));
     ctx.fillText(c.ch, c.x, c.y);
     cursor = { x: c.x + cell * (isPrompt ? 2 : 1), y: c.y };
@@ -264,7 +265,7 @@ function drawTerminal(ctx: Ctx, style: TitleStyle, W: number, H: number, m: Text
     ctx.fillRect(x0, y, x1 - x0, h);
   }
   if (white > 0) {
-    ctx.fillStyle = `rgba(255, 236, 220, ${white * 0.95})`;
+    ctx.fillStyle = `rgba(${P.tube}, ${white * 0.95})`;
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
   }
   ctx.restore();
@@ -280,6 +281,7 @@ function drawTerminal(ctx: Ctx, style: TitleStyle, W: number, H: number, m: Text
 const CIPHER = [...'0123456789ABCDEFXZ#%&$/<>*+=?!'];
 
 function drawDecrypt(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMoment) {
+  const P = fxPalette(style.brand);
   const L = layout(ctx, style, W, H, { spacing: 0.12 });
   const { px } = L;
   setText(ctx, L);
@@ -310,7 +312,7 @@ function drawDecrypt(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextF
       const fit = Math.min(1, (c.w * 0.92) / ctx.measureText(ch).width);
       ctx.scale(fit, 1);
       darkShadow(ctx, px);
-      ctx.fillStyle = blend(RED, '#ff8a5c', hash(c.i + tick * 3.3));
+      ctx.fillStyle = blend(P.accent, P.accentSoft, hash(c.i + tick * 3.3));
       slashedGlyph(ctx, ch, 0, 0, px);
       ctx.restore();
     } else {
@@ -319,7 +321,7 @@ function drawDecrypt(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextF
       ctx.fillStyle = blend(style.color, '#ffffff', flash);
       slashedGlyph(ctx, c.ch, c.x, c.y, px);
       if (flash > 0.03) {
-        glow(ctx, `rgba(255, 90, 40, ${flash})`, px * 0.5);
+        glow(ctx, `rgba(${P.flash}, ${flash})`, px * 0.5);
         slashedGlyph(ctx, c.ch, c.x, c.y, px);
       }
     }
@@ -336,11 +338,11 @@ function drawDecrypt(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextF
   const wide = full * outCubic(m.part === 'in' ? span(m.u, 0, 0.15) : 1) * fade;
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
   ctx.fillRect(L.cx - wide / 2, y, wide, h);
-  ctx.fillStyle = RED;
+  ctx.fillStyle = P.accent;
   ctx.fillRect(L.cx - wide / 2, y, wide * done, h);
   if (done < 1) {
-    glow(ctx, '#ff5a28', px * 0.3);
-    ctx.fillStyle = '#ffd9c0';
+    glow(ctx, P.head, px * 0.3);
+    ctx.fillStyle = P.pale;
     ctx.fillRect(L.cx - wide / 2 + wide * done - h, y - h * 1.2, h * 2, h * 3.4);
   }
 }
@@ -348,6 +350,7 @@ function drawDecrypt(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextF
 // --- 3. Target lock ------------------------------------------------------------------------
 
 function drawLock(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMoment) {
+  const P = fxPalette(style.brand);
   const L = layout(ctx, style, W, H, { spacing: 0.1, room: 0.78 });
   const { px } = L;
   const LOCK = 0.62; // the moment the brackets bite
@@ -370,10 +373,10 @@ function drawLock(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
   for (const c of L.glyphs) {
     ctx.globalAlpha = ta;
     darkShadow(ctx, px);
-    ctx.fillStyle = blend(style.color, RED, since < 0 ? 0.8 : 0);
+    ctx.fillStyle = blend(style.color, P.accent, since < 0 ? 0.8 : 0);
     slashedGlyph(ctx, c.ch, c.x, c.y, px);
     if (flash > 0.03) {
-      glow(ctx, `rgba(255, 60, 20, ${flash})`, px * 0.6);
+      glow(ctx, `rgba(${P.flash}, ${flash})`, px * 0.6);
       ctx.fillStyle = `rgba(255, 255, 255, ${flash})`;
       slashedGlyph(ctx, c.ch, c.x, c.y, px);
     }
@@ -385,7 +388,7 @@ function drawLock(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
   ctx.translate(L.cx, L.cy);
   ctx.rotate((1 - close) * -0.5);
   ctx.globalAlpha = alpha;
-  const color = blend(RED, '#ffffff', flash * 0.8);
+  const color = blend(P.accent, '#ffffff', flash * 0.8);
   const arm = Math.min(hw, hh) * 0.55;
   const w = hw + (grow - 1) * hh * 2.2;
   const h = hh * grow;
@@ -406,7 +409,7 @@ function drawLock(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
   const thick = Math.max(2, px * 0.085);
   ctx.shadowColor = 'transparent';
   pass('rgba(0, 0, 0, 0.5)', thick * 1.9);
-  glow(ctx, 'rgba(255, 40, 16, 0.8)', px * 0.25);
+  glow(ctx, `rgba(${P.halo}, 0.8)`, px * 0.25);
   pass(color, thick);
   ctx.shadowColor = 'transparent';
   // Sight lines run out to the frame while it aims, and shrink to stubs once locked.
@@ -419,7 +422,7 @@ function drawLock(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
     // Three ticks above the stub light up in turn while it holds.
     for (let i = 0; i < 3; i++) {
       const lit = m.part === 'hold' && Math.floor(m.u * 8) % 4 === i;
-      ctx.fillStyle = blend(RED, '#ffffff', lit ? 0.7 : 0, lit ? 1 : 0.55);
+      ctx.fillStyle = blend(P.accent, '#ffffff', lit ? 0.7 : 0, lit ? 1 : 0.55);
       ctx.fillRect(
         s * (w + px * (0.16 + i * 0.17)) - thick * 0.3,
         -px * 0.17,
@@ -433,6 +436,7 @@ function drawLock(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
 // --- 4. Torch cut --------------------------------------------------------------------------
 
 function drawTorch(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMoment) {
+  const P = fxPalette(style.brand);
   const L = layout(ctx, style, W, H, { spacing: 0.1 });
   const { px } = L;
   setText(ctx, L);
@@ -444,8 +448,8 @@ function drawTorch(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxM
       // Heats up again and burns away, left to right.
       const b = span(m.u, at * 0.45, at * 0.45 + 0.55);
       ctx.globalAlpha = 1 - smooth(span(b, 0.35, 1));
-      glow(ctx, `rgba(255, 90, 20, ${Math.min(1, b * 3)})`, px * 0.5 * b);
-      ctx.fillStyle = blend(style.color, b < 0.5 ? '#ffb050' : '#d83008', b * 1.8);
+      glow(ctx, `rgba(${P.heat}, ${Math.min(1, b * 3)})`, px * 0.5 * b);
+      ctx.fillStyle = blend(style.color, b < 0.5 ? P.burning : P.burnt, b * 1.8);
       slashedGlyph(ctx, c.ch, c.x, c.y - px * 0.12 * b * b, px);
       continue;
     }
@@ -457,11 +461,11 @@ function drawTorch(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxM
       darkShadow(ctx, px);
       ctx.fillStyle =
         heat > 0.6
-          ? blend('#ff8a24', '#fff3d8', (heat - 0.6) / 0.4)
-          : blend(style.color, '#ff8a24', heat / 0.6);
+          ? blend(P.hot, P.whiteHot, (heat - 0.6) / 0.4)
+          : blend(style.color, P.hot, heat / 0.6);
       slashedGlyph(ctx, c.ch, c.x, c.y, px);
       if (heat > 0) {
-        glow(ctx, `rgba(255, 100, 20, ${heat})`, px * 0.55);
+        glow(ctx, `rgba(${P.heat}, ${heat})`, px * 0.55);
         slashedGlyph(ctx, c.ch, c.x, c.y, px);
       }
       continue;
@@ -470,14 +474,14 @@ function drawTorch(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxM
     const run = long * cut * cut;
     ctx.lineWidth = thin * 1.5;
     ctx.setLineDash([run, long * 3]);
-    glow(ctx, 'rgba(255, 70, 10, 0.95)', px * 0.25);
-    ctx.strokeStyle = '#ff7a1c';
+    glow(ctx, `rgba(${P.lineHalo}, 0.95)`, px * 0.25);
+    ctx.strokeStyle = P.line;
     ctx.strokeText(c.ch, c.x, c.y);
     // …and a short white one leads it: the torch.
     ctx.lineWidth = thin * 2.6;
     ctx.setLineDash([0, Math.max(0, run - px * 0.1), px * 0.1, long * 3]);
-    glow(ctx, 'rgba(255, 220, 150, 1)', px * 0.35);
-    ctx.strokeStyle = '#fffaf0';
+    glow(ctx, `rgba(${P.tipHalo}, 1)`, px * 0.35);
+    ctx.strokeStyle = P.tip;
     ctx.strokeText(c.ch, c.x, c.y);
     ctx.setLineDash([]);
   }
@@ -505,7 +509,7 @@ function drawTorch(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxM
       const y0 = c.y + (hash(s + 0.2) - 0.5) * px * 0.7;
       const p = (q: number) => [x0 + vx * q, y0 + vy * q + (out ? 0 : px * 9 * q * q)] as const;
       const u = 1 - age / life;
-      ctx.strokeStyle = `rgba(255, ${Math.round(mix(80, 230, u))}, ${Math.round(150 * u * u)}, ${u})`;
+      ctx.strokeStyle = `rgba(${P.spark(u)}, ${u})`;
       ctx.lineWidth = Math.max(1.2, px * 0.03 * (0.5 + hash(s + 0.9)));
       ctx.beginPath();
       ctx.moveTo(...p(Math.max(0, age - 0.03)));
@@ -518,6 +522,7 @@ function drawTorch(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxM
 // --- 5. Warp in ----------------------------------------------------------------------------
 
 function drawWarp(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMoment) {
+  const P = fxPalette(style.brand);
   const L = layout(ctx, style, W, H, { spacing: 0.1 });
   const { px } = L;
   const out = m.part === 'out';
@@ -538,8 +543,8 @@ function drawWarp(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
       const tint = hash(i + 600);
       ctx.strokeStyle =
         tint > 0.45
-          ? `rgba(255, 238, 222, ${fade * z * 0.85})`
-          : `rgba(255, 74, 34, ${fade * z * 0.9})`;
+          ? `rgba(${P.star}, ${fade * z * 0.85})`
+          : `rgba(${P.starTint}, ${fade * z * 0.9})`;
       ctx.lineWidth = (H / 1080) * (1 + 2.4 * z * hash(i + 800));
       ctx.beginPath();
       ctx.moveTo(L.cx + Math.cos(a) * r0, L.cy + Math.sin(a) * r0);
@@ -562,7 +567,7 @@ function drawWarp(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
       const k = out ? 1 + 6 * q : 1 - 0.97 * q;
       return { x: L.cx + (c.x - L.cx) * k, y: L.cy + (c.y - L.cy) * k, k };
     };
-    // Trailing copies further along the tunnel, red at the tail.
+    // Trailing copies further along the tunnel, coloured at the tail.
     const ghosts = away > 0.004 ? 7 : 0;
     ctx.shadowColor = 'transparent';
     for (let g = ghosts; g > 0; g--) {
@@ -572,7 +577,7 @@ function drawWarp(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
       ctx.globalAlpha = 0.2 * (1 - g / 9) * (out ? 1 - away : Math.min(1, (1 - away) * 3));
       ctx.translate(p.x, p.y);
       ctx.scale(p.k, p.k);
-      ctx.fillStyle = blend('#ff8a5c', RED, g / ghosts);
+      ctx.fillStyle = blend(P.accentSoft, P.accent, g / ghosts);
       ctx.fillText(c.ch, 0, 0);
       ctx.restore();
     }
@@ -596,9 +601,9 @@ function drawWarp(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
     ctx.translate(L.cx, L.cy);
     ctx.scale(1, 0.035);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w / 2);
-    g.addColorStop(0, `rgba(255, 246, 232, ${a})`);
-    g.addColorStop(0.3, `rgba(255, 120, 60, ${a * 0.7})`);
-    g.addColorStop(1, 'rgba(255, 40, 10, 0)');
+    g.addColorStop(0, `rgba(${P.flare[0]}, ${a})`);
+    g.addColorStop(0.3, `rgba(${P.flare[1]}, ${a * 0.7})`);
+    g.addColorStop(1, `rgba(${P.flare[2]}, 0)`);
     ctx.fillStyle = g;
     ctx.fillRect(-w / 2, -w / 2, w, w);
   }

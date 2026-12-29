@@ -62,6 +62,9 @@ describe('banner designs', () => {
     expect(bannerDesign({ ...style, template: 'molloy-banner' })?.brand).toBeUndefined();
     expect(bannerDesign({ ...style, template: 'forced-entry-banner' })?.brand).toBe('forced-entry');
     expect(isBannerTemplate('forced-entry-banner')).toBe(true);
+    expect(bannerDesign({ ...style, template: 'slyce-alliance-banner' })?.brand).toBe(
+      'slyce-alliance',
+    );
     expect(isBannerTemplate('toString')).toBe(false);
   });
 });

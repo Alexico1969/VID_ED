@@ -1,4 +1,5 @@
 import { isBannerTemplate } from './banner';
+import { isLogoBrand } from './brand';
 import { isTextFxTemplate } from './textFx';
 import { isBlockStyle } from './block';
 import type { MediaKind } from './media';
@@ -6,7 +7,7 @@ import type { Timeline } from './timeline';
 import { isHexColor } from './chromaKey';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 9;
+export const PROJECT_VERSION = 10;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -157,6 +158,7 @@ function validateTitle(t: unknown, w: string) {
     !isTextFxTemplate(t['template'])
   )
     fail(`${w}.template`, 'is not a title design');
+  if (t['brand'] !== undefined && !isLogoBrand(t['brand'])) fail(`${w}.brand`, 'is not a brand');
   if (t['block'] !== undefined) {
     const b = t['block'];
     if (!isObj(b)) fail(`${w}.block`, 'must be an object');
@@ -173,7 +175,7 @@ function validateEffects(c: Json, w: string) {
   for (const k of ['fadeInUs', 'fadeOutUs', 'transitionInUs', 'logoInUs']) {
     if (c[k] !== undefined) int(c[k], `${w}.${k}`);
   }
-  if (c['logoBrand'] !== undefined && c['logoBrand'] !== 'forced-entry')
+  if (c['logoBrand'] !== undefined && !isLogoBrand(c['logoBrand']))
     fail(`${w}.logoBrand`, 'is not a logo');
   if (
     c['stinger'] !== undefined &&
@@ -245,6 +247,9 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   (p) => ({ ...p, version: 8 }),
   // 8 → 9: blocks (`title.block`). Only the version changes.
   (p) => ({ ...p, version: 9 }),
+  // 9 → 10: Slyce Alliance branding (more `logoBrand` and banner values, `title.brand`). Only the
+  // version changes.
+  (p) => ({ ...p, version: 10 }),
 ];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */

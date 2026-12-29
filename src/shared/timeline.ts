@@ -37,10 +37,10 @@ export interface VolumeKeyframe {
 }
 
 /** The logos the logo transition can show. */
-export type LogoBrand = 'forced-entry';
+export type LogoBrand = 'forced-entry' | 'slyce-alliance';
 
 /** Animated banner designs (see @shared/banner). */
-export type BannerTemplate = 'molloy-banner' | 'forced-entry-banner';
+export type BannerTemplate = 'molloy-banner' | 'forced-entry-banner' | 'slyce-alliance-banner';
 
 /** Animated text effects (see @shared/textFx). */
 export type TextFxTemplate = 'fx-terminal' | 'fx-decrypt' | 'fx-lock' | 'fx-torch' | 'fx-warp';
@@ -70,6 +70,8 @@ export interface TitleStyle {
   background: boolean;
   /** An animated design instead of plain text (see @shared/banner); position and box don't apply. */
   template?: BannerTemplate | TextFxTemplate;
+  /** Whose colours a text effect or block is drawn in (see @shared/brand); absent = F0rced Entry. */
+  brand?: LogoBrand;
   /** Makes this a solid block covering part of the picture; the text is its label. */
   block?: BlockRect & { style: BlockStyle };
 }

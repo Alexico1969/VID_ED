@@ -1,7 +1,8 @@
 /**
  * The animated banner lower thirds: a logo pops in on a badge, a banner sweeps out from behind
  * it, and the text slides in; at the end it all plays out in reverse. There is one design per
- * brand: Molloy (light blue, dark-blue text) and F0rced Entry (black steel and red).
+ * brand: Molloy (light blue, dark-blue text), F0rced Entry (black steel and
+ * red) and Slyce Alliance (midnight blue, indigo and silver).
  *
  * This module is the timing, shared by the preview and the exporter. The renderer draws each
  * moment (`lib/bannerRaster.ts`); for export it renders the intro and outro frames plus one
@@ -70,6 +71,21 @@ export const BANNERS: Readonly<Record<BannerTemplate, BannerDesign>> = {
     ring: '#0c0809',
     ringInner: '#c8140f',
     disc: ['#6a0705', '#120304'],
+  },
+  'slyce-alliance-banner': {
+    label: 'Slyce Alliance banner',
+    brand: 'slyce-alliance',
+    text: '#eef0f6',
+    textLabel: 'Logo silver',
+    bodyTop: '#3a4160',
+    body: '#10121f',
+    gloss: 0.08,
+    rule: '#5a52d6',
+    ruleLine: '#a7abb8',
+    bars: ['#c3c7d1', '#5a52d6'],
+    ring: '#0a0b14',
+    ringInner: '#c3c7d1',
+    disc: ['#3b4272', '#090b16'],
   },
 };
 

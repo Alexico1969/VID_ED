@@ -1106,6 +1106,17 @@ kbd {
   padding-bottom: 4px;
   align-content: start;
 }
+/* A heading across the grid: whose presets follow. */
+.tile-group {
+  grid-column: 1 / -1;
+  margin: 6px 0 -2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.tile-group:first-child {
+  margin-top: 0;
+}
 .tile-grid.speed,
 .tile-grid.audio {
   grid-template-columns: repeat(3, minmax(0, 1fr));

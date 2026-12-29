@@ -244,6 +244,26 @@ describe('format 6', () => {
     ).toThrow('title.template');
   });
 
+  it('format 10: keeps Slyce Alliance branding and rejects unknown brands', () => {
+    expect(parseProject(mutate((p) => (p.version = 9))).version).toBe(PROJECT_VERSION);
+    const withTitle = (extra: object) =>
+      mutate((p) => {
+        Object.assign(p.timeline.clips[0]!, {
+          kind: 'title',
+          logoInUs: 1000000,
+          logoBrand: 'slyce-alliance',
+          title: { ...DEFAULT_TITLE, ...extra },
+        });
+      });
+    const c = parseProject(withTitle({ template: 'fx-warp', brand: 'slyce-alliance' })).timeline
+      .clips[0]!;
+    expect(c).toMatchObject({ logoBrand: 'slyce-alliance', title: { brand: 'slyce-alliance' } });
+    const banner = parseProject(withTitle({ template: 'slyce-alliance-banner' }));
+    expect(banner.timeline.clips[0]!.title!.template).toBe('slyce-alliance-banner');
+    for (const brand of ['acme', 'toString', 3])
+      expect(() => parseProject(withTitle({ brand }))).toThrow('title.brand');
+  });
+
   it('format 9: checks blocks', () => {
     const withBlock = (block: unknown) =>
       mutate((p) => {

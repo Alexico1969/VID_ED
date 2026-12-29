@@ -10,23 +10,36 @@ import {
 import type { LogoBrand, Timeline } from '@shared/timeline';
 import forcedEntryUrl from '../assets/logo-forced-entry.png';
 import molloyUrl from '../assets/logo-transition.png';
+import slyceFullUrl from '../assets/logo-slyce-alliance-full.png';
+import slyceUrl from '../assets/logo-slyce-alliance.png';
 
 type Brand = LogoBrand | 'molloy';
+/** A logo picture: a brand's emblem, or its emblem with the lettering. */
+type Logo = Brand | 'slyce-alliance-full';
 
-export const LOGO_URLS: Readonly<Record<Brand, string>> = {
+export const LOGO_URLS: Readonly<Record<Logo, string>> = {
   molloy: molloyUrl,
   'forced-entry': forcedEntryUrl,
+  'slyce-alliance': slyceUrl,
+  'slyce-alliance-full': slyceFullUrl,
 };
 
-/** Light behind the logo in the transition, as "r, g, b" (the logo's own background is red). */
-const GLOW: Partial<Record<Brand, string>> = { 'forced-entry': '190, 12, 6' };
+/** The most complete logo of a brand, for where there is room (the logo transition, wide blocks). */
+export const fullLogo = (brand: Brand = 'molloy'): Logo =>
+  brand === 'slyce-alliance' ? 'slyce-alliance-full' : brand;
 
-const logos = new Map<Brand, HTMLImageElement>();
-const loading = new Map<Brand, Promise<HTMLImageElement>>();
+/** Light behind the logo in the transition, as "r, g, b" (after the logos' own backgrounds). */
+const GLOW: Partial<Record<Brand, string>> = {
+  'forced-entry': '190, 12, 6',
+  'slyce-alliance': '66, 62, 170',
+};
+
+const logos = new Map<Logo, HTMLImageElement>();
+const loading = new Map<Logo, Promise<HTMLImageElement>>();
 const waiting = new Set<() => void>();
 
 /** A brand's logo once it has loaded (null until then; `onLoad` runs when it arrives). */
-export function logoImage(brand: Brand = 'molloy', onLoad?: () => void): HTMLImageElement | null {
+export function logoImage(brand: Logo = 'molloy', onLoad?: () => void): HTMLImageElement | null {
   const logo = logos.get(brand);
   if (logo) return logo;
   if (onLoad) waiting.add(onLoad);
@@ -34,7 +47,7 @@ export function logoImage(brand: Brand = 'molloy', onLoad?: () => void): HTMLIma
   return null;
 }
 
-export function loadLogo(brand: Brand = 'molloy'): Promise<HTMLImageElement> {
+export function loadLogo(brand: Logo = 'molloy'): Promise<HTMLImageElement> {
   const known = loading.get(brand);
   if (known) return known;
   const loaded = new Promise<HTMLImageElement>((resolve, reject) => {
@@ -71,21 +84,27 @@ export function drawLogo(
     ctx.fillRect(0, 0, W, H);
   }
   if (s.alpha > 0) {
-    // Fit to LOGO_HEIGHT of the frame (or 90 % of its width for tall frames), then scale.
+    // Fit to LOGO_HEIGHT of the frame, or to its width (wide logos keep room to grow), then scale.
     const aspect = img.naturalWidth / img.naturalHeight;
-    const h0 = Math.min(H * LOGO_HEIGHT, (W * 0.9) / aspect);
+    const h0 = Math.min(H * LOGO_HEIGHT, (W * (aspect > 2 ? 0.8 : 0.9)) / aspect);
     const h = h0 * s.scale;
     const w = h * aspect;
     ctx.globalAlpha = s.alpha;
     const glow = GLOW[brand];
     if (glow) {
+      // Round behind an emblem, stretched sideways behind a wide logo.
       const r = h * 0.95;
-      const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, r);
+      const wide = Math.max(1, aspect * 0.55);
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(wide, 1);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
       g.addColorStop(0, `rgba(${glow}, 0.75)`);
       g.addColorStop(0.45, `rgba(${glow}, 0.3)`);
       g.addColorStop(1, `rgba(${glow}, 0)`);
       ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
     }
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
@@ -111,7 +130,7 @@ export async function renderLogoFrames(
   const out: Record<string, { first: number; frames: Uint8Array[] }> = {};
   for (const span of spans) {
     const brand = span.clip.logoBrand;
-    const img = await loadLogo(brand);
+    const img = await loadLogo(fullLogo(brand));
     const { first, count } = logoFrames(span, tl.fps);
     const frames: Uint8Array[] = [];
     for (let k = first; k < first + count; k++) {

@@ -5,15 +5,25 @@
  * They exist to keep things private, so they are opaque from their first frame to their last:
  * fades and crossfades don't apply (see `segments` in ./effects), and edges round outwards.
  */
-import type { BlockRect, BlockStyle, Clip, TitleStyle } from './timeline';
+import type { BlockRect, BlockStyle, Clip, LogoBrand, TitleStyle } from './timeline';
 
 export const BLOCK_STYLES: Readonly<Record<BlockStyle, { label: string; hint: string }>> = {
-  steel: { label: 'Steel plate', hint: 'Riveted black steel with a red edge.' },
-  hazard: { label: 'Hazard', hint: 'Dark panel framed in red and black warning stripes.' },
+  steel: { label: 'Steel plate', hint: 'Riveted black steel with a coloured edge.' },
+  hazard: { label: 'Hazard', hint: 'Dark panel framed in warning stripes.' },
   classified: { label: 'Stamped bar', hint: 'Redaction bar with a stamped label.' },
-  emblem: { label: 'Emblem', hint: 'The F0rced Entry flame and swords over a red glow.' },
-  blackout: { label: 'Blackout', hint: 'Plain black with a thin red outline.' },
+  emblem: { label: 'Emblem', hint: 'The logo over a soft glow.' },
+  blackout: { label: 'Blackout', hint: 'Plain black with a thin outline.' },
 };
+
+/** The colour a label starts out in. */
+export const blockTextColor = (style: BlockStyle, brand: LogoBrand = 'forced-entry') =>
+  brand === 'slyce-alliance'
+    ? style === 'classified'
+      ? '#a3a8ff'
+      : '#eef0f6'
+    : style === 'classified'
+      ? '#ff3b22'
+      : '#f3ebdb';
 
 export const isBlockStyle = (v: unknown): v is BlockStyle =>
   typeof v === 'string' && Object.hasOwn(BLOCK_STYLES, v);

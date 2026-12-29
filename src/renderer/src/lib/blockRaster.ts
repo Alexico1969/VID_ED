@@ -1,12 +1,12 @@
 import { blockPixels } from '@shared/block';
 import type { BlockStyle, TitleStyle } from '@shared/timeline';
-import { loadLogo, logoImage } from './logoRaster';
+import { fxPalette } from './fxPalette';
+import { fullLogo, loadLogo, logoImage } from './logoRaster';
 import { slashedGlyph } from './textFxRaster';
 
 type Ctx = CanvasRenderingContext2D;
 
 const FONT = '"Bahnschrift", "Segoe UI", system-ui, sans-serif';
-const RED = '#d8200f';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -33,8 +33,16 @@ function outline(ctx: Ctx, w: number, h: number, inset: number, width: number, c
 }
 
 /** Heavy corner brackets, as on the targeting text effect. */
-function corners(ctx: Ctx, w: number, h: number, inset: number, arm: number, width: number) {
-  ctx.fillStyle = RED;
+function corners(
+  ctx: Ctx,
+  w: number,
+  h: number,
+  inset: number,
+  arm: number,
+  width: number,
+  color: string,
+) {
+  ctx.fillStyle = color;
   for (const [cx, sx] of [
     [inset, 1],
     [w - inset, -1],
@@ -100,6 +108,7 @@ function paint(
   textPx: number,
   logo: HTMLImageElement | null,
 ) {
+  const P = fxPalette(style.brand);
   // Solid first: everything after this only draws on top of it.
   ctx.fillStyle = '#09090b';
   ctx.fillRect(0, 0, w, h);
@@ -107,14 +116,14 @@ function paint(
   const edge = clamp(small * 0.03, 1.5 * u, 4 * u);
 
   if (kind === 'blackout') {
-    outline(ctx, w, h, 0, Math.max(1, edge * 0.6), RED);
+    outline(ctx, w, h, 0, Math.max(1, edge * 0.6), P.accent);
     label(ctx, style, { x: w * 0.06, y: h * 0.1, w: w * 0.88, h: h * 0.8 }, textPx, style.color);
     return;
   }
 
   if (kind === 'hazard') {
     const t = clamp(small * 0.16, 5 * u, 30 * u);
-    ctx.fillStyle = '#c21d0e';
+    ctx.fillStyle = P.stripe;
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#0d0d0f';
     const pitch = t * 1.9;
@@ -142,12 +151,12 @@ function paint(
   }
 
   if (kind === 'classified') {
-    ctx.fillStyle = 'rgba(216, 32, 15, 0.05)';
+    ctx.fillStyle = P.scan;
     const step = Math.max(3, 5 * u);
     for (let y = 0; y < h; y += step) ctx.fillRect(0, y, w, step * 0.4);
-    // Red bars on both ends.
+    // Coloured bars on both ends.
     const bar = clamp(w * 0.02, 2 * u, 10 * u);
-    ctx.fillStyle = RED;
+    ctx.fillStyle = P.accent;
     ctx.fillRect(0, 0, bar, h);
     ctx.fillRect(w - bar, 0, bar, h);
     const pad = bar + small * 0.16;
@@ -172,15 +181,15 @@ function paint(
   steel(ctx, w, h, u);
   if (kind === 'emblem') {
     const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.55);
-    g.addColorStop(0, 'rgba(190, 24, 10, 0.6)');
-    g.addColorStop(1, 'rgba(120, 8, 4, 0)');
+    g.addColorStop(0, P.emblemGlow[0]);
+    g.addColorStop(1, P.emblemGlow[1]);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   }
-  outline(ctx, w, h, 0, edge, '#8d170c');
+  outline(ctx, w, h, 0, edge, P.edge);
   outline(ctx, w, h, edge, Math.max(1, u), 'rgba(255, 255, 255, 0.09)');
   const inset = edge * 2.4;
-  corners(ctx, w, h, inset, small * 0.16, edge);
+  corners(ctx, w, h, inset, small * 0.16, edge, P.accent);
 
   const pad = inset + edge * 3;
   const area = { x: pad, y: pad, w: w - 2 * pad, h: h - 2 * pad };
@@ -247,6 +256,13 @@ function renderBlock(style: TitleStyle, W: number, H: number, logo: HTMLImageEle
   return { canvas, at };
 }
 
+/** The logo on an emblem block: with its lettering on a wide block that has no label. */
+function emblem(style: TitleStyle, W: number, H: number) {
+  const brand = style.brand ?? 'forced-entry';
+  const { w, h } = style.block!;
+  return w * W > h * H * 2.6 && !style.text.trim() ? fullLogo(brand) : brand;
+}
+
 const cache = new Map<string, { key: string; block: ReturnType<typeof renderBlock> }>();
 
 /** The block of clip `id` at sequence size, redrawn only when it changes (for the preview). */
@@ -257,7 +273,7 @@ export function blockPicture(
   H: number,
   onLoad: () => void,
 ) {
-  const logo = style.block!.style === 'emblem' ? logoImage('forced-entry', onLoad) : null;
+  const logo = style.block!.style === 'emblem' ? logoImage(emblem(style, W, H), onLoad) : null;
   const key = `${W}x${H}:${!!logo}:${JSON.stringify(style)}`;
   const hit = cache.get(id);
   if (hit?.key === key) return hit.block;
@@ -267,12 +283,12 @@ export function blockPicture(
   return block;
 }
 
-const logoFor = (style: TitleStyle) =>
-  style.block!.style === 'emblem' ? loadLogo('forced-entry') : Promise.resolve(null);
+const logoFor = (style: TitleStyle, W: number, H: number) =>
+  style.block!.style === 'emblem' ? loadLogo(emblem(style, W, H)) : Promise.resolve(null);
 
 /** PNG bytes of the whole transparent frame with the block in place (for the export). */
 export async function blockPng(style: TitleStyle, W: number, H: number): Promise<Uint8Array> {
-  const { canvas, at } = renderBlock(style, W, H, await logoFor(style));
+  const { canvas, at } = renderBlock(style, W, H, await logoFor(style, W, H));
   const frame = canvasOf(W, H);
   frame.getContext('2d')!.drawImage(canvas, at.x, at.y);
   const blob = await new Promise<Blob>((resolve, reject) =>
@@ -301,7 +317,7 @@ export async function blockThumb(style: TitleStyle, w: number, h: number): Promi
     size: 0.16,
     block: { ...style.block!, x: 0.12, y: 0.2, w: 0.76, h: 0.6 },
   };
-  const { canvas, at } = renderBlock(big, w * k, h * k, await logoFor(style));
+  const { canvas, at } = renderBlock(big, w * k, h * k, await logoFor(style, 1920, 1080));
   ctx.drawImage(canvas, at.x, at.y);
   return c.toDataURL('image/png');
 }

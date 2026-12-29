@@ -1,7 +1,7 @@
 import type { Waveform } from '@shared/media';
 import { logoDuration } from '@shared/logoTransition';
 import { stingerWindow } from '@shared/stinger';
-import type { Clip, Timeline, Us } from '@shared/timeline';
+import type { Clip, LogoBrand, Timeline, Us } from '@shared/timeline';
 import { dbAt, MAX_DB, MIN_DB, speedOf } from '@shared/effects';
 import { formatTimecode, frameAt } from '../lib/timecode';
 import { bucketMax } from '../lib/waveform';
@@ -290,6 +290,12 @@ function drawClip(
   ctx.lineWidth = 1;
 }
 
+/** Band colour of each brand's transitions. */
+const BRAND_BAND: Readonly<Record<LogoBrand, string>> = {
+  'forced-entry': 'rgb(176 28 20 / 92%)',
+  'slyce-alliance': 'rgb(84 76 208 / 95%)',
+};
+
 /**
  * Transition markers (stinger and logo bands, crossfade bow-tie), drawn after every clip so
  * the parts that reach over a neighbouring clip aren't covered by it.
@@ -305,7 +311,11 @@ function drawTransitions(ctx: CanvasRenderingContext2D, clip: Clip, row: Row, s:
     const a = px(sw.start);
     const b = px(sw.end);
     ctx.fillStyle =
-      clip.stinger === 'forced-entry-3d' ? 'rgb(176 28 20 / 92%)' : 'rgb(76 125 190 / 90%)';
+      clip.stinger === 'forced-entry-3d'
+        ? BRAND_BAND['forced-entry']
+        : clip.stinger === 'slyce-alliance-3d'
+          ? BRAND_BAND['slyce-alliance']
+          : 'rgb(76 125 190 / 90%)';
     ctx.beginPath();
     ctx.roundRect(a, y + h - 12, b - a, 10, 3);
     ctx.fill();
@@ -322,7 +332,7 @@ function drawTransitions(ctx: CanvasRenderingContext2D, clip: Clip, row: Row, s:
   // Logo transition: a logo-blue band along the bottom, across the cut (half on each side).
   const lg = ((logoDuration(clip) / 1e6) * s.view.pxPerSec) / 2;
   if (lg > 1) {
-    ctx.fillStyle = clip.logoBrand ? 'rgb(176 28 20 / 92%)' : 'rgb(121 168 188 / 85%)';
+    ctx.fillStyle = clip.logoBrand ? BRAND_BAND[clip.logoBrand] : 'rgb(121 168 188 / 85%)';
     ctx.beginPath();
     ctx.roundRect(x0 - lg, y + h - 12, lg * 2, 10, 3);
     ctx.fill();

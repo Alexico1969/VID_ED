@@ -39,6 +39,8 @@ describe('listBuiltinClips', () => {
       'Molloy CS Mini Intro',
       'Molloy Cybersecurity Intro',
       'Molloy Intro (Claude Made)',
+      'Slyce Alliance Intro',
+      'Slyce Alliance Mini Intro',
     ]);
   });
 });

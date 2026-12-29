@@ -67,14 +67,14 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 | Colour    | Brightness, contrast, saturation (0–200 %), sepia (0–100 %) and hue (±180°). Double-click a slider to reset.                                                    |
 | Fades     | Fade in/out from black and silence.                                                                                                                             |
 | Crossfade | Dissolve from the clip that ends where this one starts, centred on the cut. It needs media beyond the cut on both sides and is shortened if there isn't enough. |
-| Logo      | **Logo in**: the Molloy or F0rced Entry logo zooms over the clip's start, dipping through black (see below). Replaces a crossfade.                              |
+| Logo      | **Logo in**: the Molloy, F0rced Entry or Slyce Alliance logo zooms over the clip's start, dipping through black (see below). Replaces a crossfade.              |
 | Volume    | Gain −60 to +12 dB, or keyframes (added at the playhead) interpolated in dB.                                                                                    |
 | Titles    | **+ Title** (or T) adds one at the playhead on the top video track: text, size, colour, position, bold, background box.                                         |
 
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles, format 7 F0rced Entry branding, format 8 text effects, format 9 blocks); older builds refuse newer files rather than dropping what they don’t understand.
+format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles, format 7 F0rced Entry branding, format 8 text effects, format 9 blocks, format 10 Slyce Alliance branding); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Built-in clips
 
@@ -88,15 +88,15 @@ files in `assets/clips` and rebuild (`npm.cmd run dist`).
 The strip on the far left switches the panel next to it between **Media** (the bin) and
 ready-made presets (`src/renderer/src/lib/library.ts`):
 
-| Tab         | Presets                                                                                                                           |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Text        | Molloy banner, F0rced Entry banner, five text effects, title, headline, lower third, subtitle, top caption, callout, chapter, end |
-| Blocks      | Steel plate, hazard, classified, recruiting, emblem, blackout: solid rectangles that hide things                                  |
-| Transitions | Crossfade 0.5/1/2 s, 3D logo and logo 1/2 s (Molloy and F0rced Entry), dip to black, fades, remove                                |
-| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy                                          |
-| Chroma key  | Settings panel for the selected clip (see below)                                                                                  |
-| Speed       | 0.25× to 4×                                                                                                                       |
-| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                                                            |
+| Tab         | Presets                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Text        | Banners (Molloy, F0rced Entry, Slyce Alliance), five text effects in the last two looks, title, headline, lower third, subtitle, top caption, callout, chapter, end |
+| Blocks      | Steel plate, hazard, classified, recruiting, emblem, blackout, full logo: solid rectangles that hide things, in both looks                                          |
+| Transitions | Crossfade 0.5/1/2 s, 3D logo and logo 1/2 s (Molloy, F0rced Entry, Slyce Alliance), dip to black, fades, remove                                                     |
+| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy                                                                            |
+| Chroma key  | Settings panel for the selected clip (see below)                                                                                                                    |
+| Speed       | 0.25× to 4×                                                                                                                                                         |
+| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                                                                                              |
 
 Click a preset to apply it to the selected timeline clips (text is added at the playhead), or
 drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest the cursor. Each
@@ -107,10 +107,10 @@ the Clip inspector.
 ## Blocks
 
 **Blocks** cover part of the picture to hide it (chat, names, locations), in the F0rced Entry
-style. Click one to add it from the playhead to the end of the footage under it, on its own track
+or Slyce Alliance look. Click one to add it from the playhead to the end of the footage under it, on its own track
 above everything. With playback paused, drag it in the viewer to move it and pull its edges or
 corners to stretch it; it snaps to the frame's edges and centre (Alt turns that off), and arrow
-keys nudge it (Shift: 10 pixels). Style, label, colour and exact position are in the Clip inspector.
+keys nudge it (Shift: 10 pixels). Style, look, label, colour and exact position are in the Clip inspector.
 
 Blocks are solid from their first frame to their last: fades and crossfades are ignored, and
 edges round outwards to whole pixels. They stay put, so follow something that moves with several
@@ -126,7 +126,7 @@ black and red):
 - **Built-in clips:** _F0rced Entry Intro_ (9 s, "PRESENTS") and _F0rced Entry Mini Intro_ (6.1 s,
   fades out): a sealed door is cut open and blown apart, the swords clash and the flame ignites.
 - **Transitions:** _F0rced 3D_ (stinger) and _F0rced 1 s / 2 s_ (logo over a red glow). The Clip
-  inspector can switch an existing transition between the two logos.
+  inspector can switch an existing transition between the logos.
 - **Text:** _F0rced Entry_ banner, same layout and animation as the Molloy one. Banner designs are
   colour tables in `src/shared/banner.ts`.
 
@@ -152,6 +152,35 @@ node assets/source/forced-entry/sound.mjs stinger whoosh.wav
 
 Use `mini` instead of `intro` for the short clip; what happens when, and the wording, is in
 `times.mjs`. The stinger is then encoded with the FFmpeg command under _3D logo transition_.
+
+## Slyce Alliance set
+
+The same set for the EVE Online alliance Slyce Alliance (two-part S in indigo and silver, segmented
+lettering, mining ship). Presets are listed under a heading per group in each tab:
+
+- **Built-in clips:** _Slyce Alliance Intro_ (9 s, "PRESENTS") and _Slyce Alliance Mini Intro_
+  (6.1 s, fades out): the ship drops out of warp, a blade of light slices the picture, the halves
+  of the S lock together along the cut and the name lights up.
+- **Transitions:** _Slyce 3D_ (stinger) and _Slyce 1 s / 2 s_ (the whole logo over an indigo glow).
+- **Text:** _Slyce banner_, and the five text effects in indigo and silver (_Torch cut_ becomes
+  _Laser cut_).
+- **Blocks:** all six, with gold warning stripes and _SLYCE ALLIANCE IS RECRUITING_, plus _Full
+  logo_. An emblem block without a label shows the whole logo once it is wide enough.
+
+**Look** in the Clip inspector switches a text effect or block between the two groups; the colours
+are in `src/renderer/src/lib/fxPalette.ts`, the groups in `src/shared/brand.ts`.
+
+The sources are in `assets/source/slyce-alliance` and work like the F0rced Entry ones above, with
+two differences: `make_logo.py` redraws the logo from measurements of `original.png` (and cuts out
+the ship), and the logo is rendered twice:
+
+```
+python assets/source/slyce-alliance/make_logo.py
+npx.cmd electron assets/source/slyce-alliance/render.cjs logo emblem src/renderer/src/assets/logo-slyce-alliance.png
+npx.cmd electron assets/source/slyce-alliance/render.cjs logo full src/renderer/src/assets/logo-slyce-alliance-full.png
+```
+
+Render videos to a path without spaces and rename them; `npx.cmd` trips over quoted ones.
 
 ## Molloy banner
 

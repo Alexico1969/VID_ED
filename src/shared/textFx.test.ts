@@ -48,6 +48,9 @@ describe('text effects', () => {
 
   it('are not plain titles', () => {
     expect(textFxDef({ ...style('fx-lock'), template: undefined })).toBeUndefined();
+    const slyce = textFxDef({ ...style('fx-torch'), brand: 'slyce-alliance' })!;
+    expect(slyce.label).toBe('Laser cut');
+    expect(slyce.outUs).toBe(TEXT_FX['fx-torch'].outUs); // same timing, other colours
     expect(textFxDef({ ...style('fx-lock'), template: 'molloy-banner' })).toBeUndefined();
   });
 });
