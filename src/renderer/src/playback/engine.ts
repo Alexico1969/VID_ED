@@ -1,4 +1,4 @@
-import { isBanner } from '@shared/banner';
+import { bannerDesign } from '@shared/banner';
 import { applyKey, rgbToHex, type ChromaKey } from '@shared/chromaKey';
 import { cssFilter, gainAt, opacityAt, speedOf, type Segment } from '@shared/effects';
 import { logoProgress, logoSpans, logoStateAt } from '@shared/logoTransition';
@@ -465,14 +465,15 @@ export class TimelineEngine {
 
       if (clip.kind === 'title' && clip.title) {
         // Rendered at sequence size (same bitmap as the export), scaled to the preview.
-        const picture = isBanner(clip.title)
+        const banner = bannerDesign(clip.title);
+        const picture = banner
           ? bannerCanvas(
               clip.title,
               tl.width,
               tl.height,
               this.timeUs - seg.start,
               seg.end - seg.start,
-              logoImage(() => this.requestFrame()),
+              logoImage(banner.brand, () => this.requestFrame()),
             )
           : titleCanvas(clip.title, tl.width, tl.height);
         ctx.drawImage(picture, 0, 0, W, H);
@@ -498,11 +499,10 @@ export class TimelineEngine {
     // Logo transitions go over everything, like the export.
     const spans = logoSpans(tl).filter((s) => s.start <= this.timeUs && this.timeUs < s.end);
     if (spans.length > 0) {
-      const img = logoImage(() => this.requestFrame());
-      if (img) {
-        for (const span of spans) {
-          drawLogo(ctx, img, W, H, logoStateAt(logoProgress(span, this.timeUs)));
-        }
+      for (const span of spans) {
+        const brand = span.clip.logoBrand;
+        const img = logoImage(brand, () => this.requestFrame());
+        if (img) drawLogo(ctx, img, W, H, logoStateAt(logoProgress(span, this.timeUs)), brand);
       }
     }
   }

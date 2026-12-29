@@ -36,6 +36,12 @@ export interface VolumeKeyframe {
   db: number;
 }
 
+/** The logos the logo transition can show. */
+export type LogoBrand = 'forced-entry';
+
+/** Animated banner designs (see @shared/banner). */
+export type BannerTemplate = 'molloy-banner' | 'forced-entry-banner';
+
 export type TitlePosition = 'center' | 'lower-third' | 'top';
 
 export interface TitleStyle {
@@ -49,7 +55,7 @@ export interface TitleStyle {
   /** Draw a translucent box behind the text. */
   background: boolean;
   /** An animated design instead of plain text (see @shared/banner); position and box don't apply. */
-  template?: 'molloy-banner';
+  template?: BannerTemplate;
 }
 
 export interface Clip {
@@ -83,6 +89,8 @@ export interface Clip {
   transitionInUs?: Us;
   /** Logo transition centred on this clip's start (see @shared/logoTransition); replaces the crossfade. */
   logoInUs?: Us;
+  /** Whose logo the logo transition shows; absent = Molloy. */
+  logoBrand?: LogoBrand;
   /** Stinger played over this clip's start (an id from @shared/stinger); replaces the other transitions. */
   stinger?: string;
   /** Makes one colour see-through so lower tracks show (see @shared/chromaKey). */

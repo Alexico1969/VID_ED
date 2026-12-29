@@ -2,9 +2,9 @@
  * The presets behind the left-hand tool rail: text styles, transitions, filters, speed and
  * audio levels. Everything here is pure; applying a preset is one timeline edit (one undo step).
  */
-import { BANNER_COLORS } from '@shared/banner';
+import { BANNERS } from '@shared/banner';
 import { MIN_DB, NEUTRAL_COLOR } from '@shared/effects';
-import type { Clip, ClipColor, Timeline, TitleStyle } from '@shared/timeline';
+import type { Clip, ClipColor, LogoBrand, Timeline, TitleStyle } from '@shared/timeline';
 import { clipsOnTrack, setSpeed, updateClip } from '../timeline/ops';
 
 export type LibraryTab = 'media' | 'text' | 'transitions' | 'filters' | 'key' | 'speed' | 'audio';
@@ -34,10 +34,22 @@ export const TEXT_PRESETS: readonly TextPreset[] = [
     style: {
       text: 'Name Surname\nComputer Science',
       size: 0.05,
-      color: BANNER_COLORS.navy,
+      color: BANNERS['molloy-banner'].text,
       position: 'lower-third',
       bold: true,
       template: 'molloy-banner',
+    },
+  },
+  {
+    id: 'forced-entry-banner',
+    label: 'F0rced Entry',
+    style: {
+      text: 'Pilot Name\nF0rced Entry',
+      size: 0.05,
+      color: BANNERS['forced-entry-banner'].text,
+      position: 'lower-third',
+      bold: true,
+      template: 'forced-entry-banner',
     },
   },
   { id: 'title', label: 'Title', style: { text: 'Title', size: 0.09, position: 'center' } },
@@ -106,6 +118,8 @@ export interface ClipEffect {
   speed?: number;
   /** Stinger transitions: the stinger id. */
   stinger?: string;
+  /** Logo transitions: whose logo. */
+  brand?: LogoBrand | 'molloy';
   /** Transitions that act on a cut between two clips rather than on one clip. */
   cut?: boolean;
   accepts(clip: Clip, tl: Timeline, ctx: EffectContext): boolean;
@@ -157,28 +171,30 @@ function crossfade(seconds: number): ClipEffect {
  * The logo transition goes on a cut (on the incoming clip), or on the clip's own start when
  * nothing touches it there: it needs no media beyond the cut, so it also works as an intro.
  */
-function logo(seconds: number): ClipEffect {
+function logo(seconds: number, brand: LogoBrand | 'molloy' = 'molloy'): ClipEffect {
+  const molloy = brand === 'molloy';
   return {
-    id: `logo-${seconds}`,
+    id: molloy ? `logo-${seconds}` : `logo-${brand}-${seconds}`,
     tab: 'transitions',
-    label: `Logo ${seconds} s`,
-    hint: 'The Molloy logo zooms in over the cut, dipping through black (replaces a crossfade).',
+    label: `${molloy ? 'Logo' : 'F0rced'} ${seconds} s`,
+    hint: `The ${molloy ? 'Molloy' : 'F0rced Entry'} logo zooms in over the cut, dipping through black (replaces a crossfade).`,
     cut: true,
+    brand,
     accepts: visual,
     apply(tl, c, side) {
       const target = cutFor(tl, c, side)?.in ?? c;
-      return updateClip(tl, target.id, { logoInUs: seconds * S });
+      return updateClip(tl, target.id, { logoInUs: seconds * S, logoBrand: brand });
     },
   };
 }
 
 /** A stinger (pre-rendered 3D clip) over the cut, or over the clip's own start when nothing touches it. */
-function stinger(id: string, label: string): ClipEffect {
+function stinger(id: string, label: string, hint: string): ClipEffect {
   return {
     id: `stinger-${id}`,
     tab: 'transitions',
     label,
-    hint: 'The 3D logo flies in, holds, and rushes the camera to hide the cut, with sound (replaces other transitions).',
+    hint: `${hint} (replaces other transitions).`,
     cut: true,
     stinger: id,
     accepts: visual,
@@ -250,9 +266,20 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
   crossfade(0.5),
   crossfade(1),
   crossfade(2),
-  stinger('molloy-3d', '3D logo'),
+  stinger(
+    'molloy-3d',
+    '3D logo',
+    'The 3D Molloy logo flies in, holds, and rushes the camera to hide the cut, with sound',
+  ),
   logo(1),
   logo(2),
+  stinger(
+    'forced-entry-3d',
+    'F0rced 3D',
+    'The F0rced Entry flame spins in, the swords slam together, and the burning flame rushes the camera to hide the cut, with sound',
+  ),
+  logo(1, 'forced-entry'),
+  logo(2, 'forced-entry'),
   {
     id: 'dip-black',
     tab: 'transitions',

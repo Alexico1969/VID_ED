@@ -11,9 +11,10 @@ import {
   type TextPreset,
 } from '../lib/library';
 import { bannerThumb } from '../lib/bannerRaster';
-import { logoUrl } from '../lib/logoRaster';
+import { LOGO_URLS } from '../lib/logoRaster';
 import { isBanner } from '@shared/banner';
-import stingerThumb from '../assets/stinger-molloy-3d.jpg';
+import forcedEntryStinger from '../assets/stinger-forced-entry-3d.jpg';
+import molloyStinger from '../assets/stinger-molloy-3d.jpg';
 import { effectContext, itemForMedia, useMediaStore } from '../state/media';
 import { useTimelineStore } from '../state/timeline';
 import { showOnTimeline, useUiStore, type LibraryDrag } from '../state/ui';
@@ -22,6 +23,11 @@ import { MediaBin } from './MediaBin';
 
 /** Drag payload type for presets dragged from the tool rail to the timeline. */
 const LIBRARY_DRAG_TYPE = 'application/x-videoed-library';
+
+const STINGER_THUMBS: Record<string, string> = {
+  'molloy-3d': molloyStinger,
+  'forced-entry-3d': forcedEntryStinger,
+};
 
 // --- Rail ------------------------------------------------------------------------------------
 
@@ -250,9 +256,14 @@ function EffectTile({ effect, onClick }: { effect: ClipEffect; onClick: () => vo
       {effect.tab === 'filters' && <FilterPreview color={effect.color!} />}
       {effect.tab === 'transitions' &&
         (effect.stinger ? (
-          <img className="tile-photo" src={stingerThumb} alt="" draggable={false} />
+          <img
+            className="tile-photo"
+            src={STINGER_THUMBS[effect.stinger]}
+            alt=""
+            draggable={false}
+          />
         ) : (
-          <TransitionArt id={effect.id} />
+          <TransitionArt id={effect.id} logo={LOGO_URLS[effect.brand ?? 'molloy']} />
         ))}
       {effect.tab === 'speed' && <span className="tile-big">{effect.speed}×</span>}
       {effect.tab === 'audio' && <LevelArt id={effect.id} />}
@@ -348,7 +359,7 @@ function TextPreview({ preset }: { preset: TextPreset }) {
   );
 }
 
-function TransitionArt({ id }: { id: string }) {
+function TransitionArt({ id, logo }: { id: string; logo: string }) {
   // Clip A (blue) and B (orange) on a little timeline; gradients show how they blend.
   const a = '#4ea1ff';
   const b = '#f0883e';
@@ -366,7 +377,7 @@ function TransitionArt({ id }: { id: string }) {
         <>
           <rect x="4" y="12" width="36" height="18" rx="2" fill="url(#fo)" />
           <rect x="40" y="12" width="36" height="18" rx="2" fill="url(#fi)" />
-          <image href={logoUrl} x="27" y="5" width="26" height="32" />
+          <image href={logo} x="27" y="5" width="26" height="32" />
         </>
       );
     }

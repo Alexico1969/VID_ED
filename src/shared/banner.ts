@@ -1,16 +1,14 @@
 /**
- * The animated "Molloy banner" lower third: the school logo pops in on a badge, a light-blue
- * banner sweeps out from behind it, and dark-blue text slides in; at the end it all plays out
- * in reverse.
+ * The animated banner lower thirds: a logo pops in on a badge, a banner sweeps out from behind
+ * it, and the text slides in; at the end it all plays out in reverse. There is one design per
+ * brand: Molloy (light blue, dark-blue text) and F0rced Entry (black steel and red).
  *
  * This module is the timing, shared by the preview and the exporter. The renderer draws each
  * moment (`lib/bannerRaster.ts`); for export it renders the intro and outro frames plus one
  * still for the hold in between, which FFmpeg strings back together.
  */
 import type { Rational } from './media';
-import type { TitleStyle, Us } from './timeline';
-
-export const BANNER_TEMPLATE = 'molloy-banner';
+import type { BannerTemplate, LogoBrand, TitleStyle, Us } from './timeline';
 
 /** Colours sampled from the school logo, plus a deep navy for readable text. */
 export const BANNER_COLORS = {
@@ -20,10 +18,72 @@ export const BANNER_COLORS = {
   navy: '#1b3150',
 } as const;
 
+export interface BannerDesign {
+  /** Shown as the inspector's section title. */
+  label: string;
+  /** Logo on the badge (absent = Molloy). */
+  brand?: LogoBrand;
+  /** Default text colour, and what the inspector calls it. */
+  text: string;
+  textLabel: string;
+  /** Body gradient, top to bottom, and how strong the gloss on its upper half is (0–1). */
+  bodyTop: string;
+  body: string;
+  gloss: number;
+  /** Rule along the bottom edge, and the thin line above it. */
+  rule: string;
+  ruleLine: string;
+  /** The two slanted bars trailing the banner's end. */
+  bars: readonly [string, string];
+  /** Badge: outer ring, inner ring, and the disc from its centre outwards. */
+  ring: string;
+  ringInner: string;
+  disc: readonly [string, string];
+}
+
+export const BANNERS: Readonly<Record<BannerTemplate, BannerDesign>> = {
+  'molloy-banner': {
+    label: 'Molloy banner',
+    text: BANNER_COLORS.navy,
+    textLabel: 'School blue',
+    bodyTop: BANNER_COLORS.lightTop,
+    body: BANNER_COLORS.light,
+    gloss: 0.22,
+    rule: BANNER_COLORS.navy,
+    ruleLine: BANNER_COLORS.dark,
+    bars: [BANNER_COLORS.dark, BANNER_COLORS.navy],
+    ring: BANNER_COLORS.navy,
+    ringInner: BANNER_COLORS.light,
+    disc: ['#ffffff', '#e6f0f5'],
+  },
+  'forced-entry-banner': {
+    label: 'F0rced Entry banner',
+    brand: 'forced-entry',
+    text: '#f3ebdb',
+    textLabel: 'Logo ivory',
+    bodyTop: '#3b3537',
+    body: '#141012',
+    gloss: 0.07,
+    rule: '#c8140f',
+    ruleLine: '#5c0806',
+    bars: ['#c8140f', '#6e0a08'],
+    ring: '#0c0809',
+    ringInner: '#c8140f',
+    disc: ['#6a0705', '#120304'],
+  },
+};
+
+export const isBannerTemplate = (v: unknown): v is BannerTemplate =>
+  typeof v === 'string' && Object.hasOwn(BANNERS, v);
+
+/** The design of a banner title, or undefined for plain titles. */
+export const bannerDesign = (s: TitleStyle | undefined): BannerDesign | undefined =>
+  s?.template && BANNERS[s.template];
+
 export const BANNER_IN_US = 1_400_000;
 export const BANNER_OUT_US = 700_000;
 
-export const isBanner = (s: TitleStyle | undefined) => s?.template === BANNER_TEMPLATE;
+export const isBanner = (s: TitleStyle | undefined) => !!bannerDesign(s);
 
 /** What's showing at one moment; every part is 0 (hidden) to 1 (in place). */
 export interface BannerState {

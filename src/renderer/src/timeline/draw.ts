@@ -300,7 +300,8 @@ function drawTransitions(ctx: CanvasRenderingContext2D, clip: Clip, row: Row, s:
     const px = (us: Us) => x0 + ((us - clip.start) / 1e6) * s.view.pxPerSec;
     const a = px(sw.start);
     const b = px(sw.end);
-    ctx.fillStyle = 'rgb(76 125 190 / 90%)';
+    ctx.fillStyle =
+      clip.stinger === 'forced-entry-3d' ? 'rgb(176 28 20 / 92%)' : 'rgb(76 125 190 / 90%)';
     ctx.beginPath();
     ctx.roundRect(a, y + h - 12, b - a, 10, 3);
     ctx.fill();
@@ -317,12 +318,12 @@ function drawTransitions(ctx: CanvasRenderingContext2D, clip: Clip, row: Row, s:
   // Logo transition: a logo-blue band along the bottom, across the cut (half on each side).
   const lg = ((logoDuration(clip) / 1e6) * s.view.pxPerSec) / 2;
   if (lg > 1) {
-    ctx.fillStyle = 'rgb(121 168 188 / 85%)';
+    ctx.fillStyle = clip.logoBrand ? 'rgb(176 28 20 / 92%)' : 'rgb(121 168 188 / 85%)';
     ctx.beginPath();
     ctx.roundRect(x0 - lg, y + h - 12, lg * 2, 10, 3);
     ctx.fill();
     if (lg * 2 > 34) {
-      ctx.fillStyle = '#0d1b24';
+      ctx.fillStyle = clip.logoBrand ? '#fff' : '#0d1b24';
       ctx.font = '600 9px system-ui, "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('LOGO', x0, y + h - 3.5);

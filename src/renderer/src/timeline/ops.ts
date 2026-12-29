@@ -6,7 +6,16 @@
  * them (trims, splits or removes what is underneath), like an NLE's default overwrite edit.
  */
 import type { MediaKind, Rational } from '@shared/media';
-import type { Clip, Marker, Timeline, TitleStyle, Track, TrackKind, Us } from '@shared/timeline';
+import type {
+  Clip,
+  LogoBrand,
+  Marker,
+  Timeline,
+  TitleStyle,
+  Track,
+  TrackKind,
+  Us,
+} from '@shared/timeline';
 import { trackKindFor } from '@shared/timeline';
 import { MAX_LOGO_US } from '@shared/logoTransition';
 import { isBanner } from '@shared/banner';
@@ -102,6 +111,7 @@ export function splitClip(c: Clip, cut: Us, rightId: string): [Clip, Clip] {
   delete right.fadeInUs;
   delete right.transitionInUs;
   delete right.logoInUs;
+  delete right.logoBrand;
   delete right.stinger;
   return [left, right];
 }
@@ -345,6 +355,8 @@ export function splitAt(
 
 /** Properties the inspector edits directly. */
 export type ClipPatch = {
+  /** Whose logo the logo transition shows. */
+  logoBrand?: LogoBrand | 'molloy';
   /** null removes the key. */
   chromaKey?: ChromaKey | null;
 } & Partial<
@@ -367,10 +379,12 @@ export type ClipPatch = {
 export function updateClip(tl: Timeline, id: string, patch: ClipPatch): Timeline {
   const c = tl.clips.find((x) => x.id === id);
   if (!c) return tl;
-  const { chromaKey, ...rest } = patch;
+  const { chromaKey, logoBrand, ...rest } = patch;
   const next: Clip = { ...c, ...rest };
   if (chromaKey === null) delete next.chromaKey;
   else if (chromaKey) next.chromaKey = normalizeKey(chromaKey);
+  if (logoBrand === 'molloy') delete next.logoBrand;
+  else if (logoBrand) next.logoBrand = logoBrand;
   if (patch.gainDb !== undefined) next.gainDb = clamp(patch.gainDb, MIN_DB, MAX_DB);
   if (patch.keyframes) {
     next.keyframes = patch.keyframes
@@ -403,6 +417,7 @@ export function updateClip(tl: Timeline, id: string, patch: ClipPatch): Timeline
   if (set)
     for (const k of ['transitionInUs', 'logoInUs', 'stinger'] as const)
       if (k !== set) delete next[k];
+  if (!next.logoInUs) delete next.logoBrand;
   return { ...tl, clips: tl.clips.map((x) => (x.id === id ? next : x)) };
 }
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { BANNER_COLORS, isBanner } from '@shared/banner';
+import { bannerDesign } from '@shared/banner';
+import { STINGERS } from '@shared/stinger';
 import { MAX_LOGO_US } from '@shared/logoTransition';
 import {
   dbAt,
@@ -140,14 +141,18 @@ export function ClipInspector({ clip }: { clip: Clip }) {
           <>
             <div className="field-row">
               <label>
-                <input
-                  type="checkbox"
-                  checked={clip.stinger === 'molloy-3d'}
-                  onChange={(e) =>
-                    update(clip.id, { stinger: e.target.checked ? 'molloy-3d' : '' })
-                  }
-                />{' '}
-                3D logo transition in
+                3D logo in{' '}
+                <select
+                  value={clip.stinger ?? ''}
+                  onChange={(e) => update(clip.id, { stinger: e.target.value })}
+                >
+                  <option value="">None</option>
+                  {STINGERS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
             {clip.stinger && !stingerReady && (
@@ -159,6 +164,22 @@ export function ClipInspector({ clip }: { clip: Clip }) {
               max={Math.min(MAX_LOGO_US, clip.duration * 2)}
               onChange={(us) => update(clip.id, { logoInUs: us })}
             />
+            {(clip.logoInUs ?? 0) > 0 && (
+              <div className="field-row">
+                <label>
+                  Logo{' '}
+                  <select
+                    value={clip.logoBrand ?? 'molloy'}
+                    onChange={(e) =>
+                      update(clip.id, { logoBrand: e.target.value as 'molloy' | 'forced-entry' })
+                    }
+                  >
+                    <option value="molloy">Molloy</option>
+                    <option value="forced-entry">F0rced Entry</option>
+                  </select>
+                </label>
+              </div>
+            )}
             {(clip.logoInUs ?? 0) > 0 && (
               <p className="hint">
                 The logo zooms over this clip’s start, dipping through black. Setting a crossfade
@@ -256,9 +277,9 @@ function TitleSection({ clip }: { clip: Clip }) {
         { title: { ...title, ...patch } },
         key ? `${clip.id}:title:${key}` : undefined,
       );
-  const banner = isBanner(title);
+  const banner = bannerDesign(title);
   return (
-    <Section title={banner ? 'Molloy banner' : 'Title'}>
+    <Section title={banner ? banner.label : 'Title'}>
       {banner && (
         <p className="hint">
           Line 1 is the main text, line 2 an optional smaller line. Leave it empty for just the logo
@@ -307,10 +328,10 @@ function TitleSection({ clip }: { clip: Clip }) {
         {banner && (
           <button
             className="btn"
-            onClick={() => set({ color: BANNER_COLORS.navy })}
-            title="Back to the school's dark blue"
+            onClick={() => set({ color: banner.text })}
+            title="Back to the design's own text colour"
           >
-            School blue
+            {banner.textLabel}
           </button>
         )}
       </div>

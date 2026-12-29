@@ -1,6 +1,7 @@
 import {
-  BANNER_COLORS as C,
+  BANNERS,
   BANNER_HOLD,
+  bannerDesign,
   bannerFrames,
   bannerStateAt,
   isBanner,
@@ -98,6 +99,7 @@ export function drawBanner(
   s: BannerState,
 ): void {
   ctx.save();
+  const C = bannerDesign(style) ?? BANNERS['molloy-banner'];
   const L = layout(ctx, style, W, H);
   const reveal = easeOutCubic(s.banner);
 
@@ -106,11 +108,11 @@ export function drawBanner(
 
     // Trailing accent bars ride on the banner's end.
     const gap = L.bandH * 0.1;
-    ctx.fillStyle = C.dark;
+    ctx.fillStyle = C.bars[0];
     barPath(ctx, L, right + gap, L.bandH * 0.2);
     ctx.fill();
     ctx.globalAlpha = 0.85;
-    ctx.fillStyle = C.navy;
+    ctx.fillStyle = C.bars[1];
     barPath(ctx, L, right + gap * 2 + L.bandH * 0.2, L.bandH * 0.1);
     ctx.fill();
     ctx.globalAlpha = 1;
@@ -122,9 +124,9 @@ export function drawBanner(
     ctx.shadowOffsetY = L.bandH * 0.06;
     bandPath(ctx, L, right);
     const g = ctx.createLinearGradient(0, L.top, 0, L.top + L.bandH);
-    g.addColorStop(0, C.lightTop);
-    g.addColorStop(0.55, C.light);
-    g.addColorStop(1, C.light);
+    g.addColorStop(0, C.bodyTop);
+    g.addColorStop(0.55, C.body);
+    g.addColorStop(1, C.body);
     ctx.fillStyle = g;
     ctx.fill();
     ctx.restore();
@@ -132,12 +134,12 @@ export function drawBanner(
     ctx.save();
     bandPath(ctx, L, right);
     ctx.clip();
-    // Gloss on the upper half, and a navy rule along the bottom.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    // Gloss on the upper half, and a rule along the bottom.
+    ctx.fillStyle = `rgba(255, 255, 255, ${C.gloss})`;
     ctx.fillRect(L.x0, L.top, right - L.x0, L.bandH * 0.42);
-    ctx.fillStyle = C.navy;
+    ctx.fillStyle = C.rule;
     ctx.fillRect(L.x0, L.top + L.bandH * 0.9, right - L.x0, L.bandH * 0.1);
-    ctx.fillStyle = C.dark;
+    ctx.fillStyle = C.ruleLine;
     ctx.fillRect(L.x0, L.top + L.bandH * 0.86, right - L.x0, L.bandH * 0.04);
 
     if (s.sheen !== null) {
@@ -181,7 +183,7 @@ export function drawBanner(
     ctx.restore();
   }
 
-  // The badge: white disc, blue rings, the logo; it pops in with a little spin.
+  // The badge: a disc in two rings with the logo; it pops in with a little spin.
   if (s.logo > 0) {
     const k = easeOutBack(s.logo);
     const turn = (1 - easeOutCubic(s.logo)) * -Math.PI * 0.6;
@@ -195,18 +197,18 @@ export function drawBanner(
     ctx.shadowOffsetY = L.r * 0.06;
     ctx.beginPath();
     ctx.arc(0, 0, L.r, 0, Math.PI * 2);
-    ctx.fillStyle = C.navy;
+    ctx.fillStyle = C.ring;
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.beginPath();
     ctx.arc(0, 0, L.r * 0.9, 0, Math.PI * 2);
-    ctx.fillStyle = C.light;
+    ctx.fillStyle = C.ringInner;
     ctx.fill();
     ctx.beginPath();
     ctx.arc(0, 0, L.r * 0.82, 0, Math.PI * 2);
     const dg = ctx.createRadialGradient(0, -L.r * 0.3, L.r * 0.1, 0, 0, L.r * 0.82);
-    dg.addColorStop(0, '#ffffff');
-    dg.addColorStop(1, '#e6f0f5');
+    dg.addColorStop(0, C.disc[0]);
+    dg.addColorStop(1, C.disc[1]);
     ctx.fillStyle = dg;
     ctx.fill();
     if (logo) {
@@ -296,11 +298,11 @@ export async function renderBanners(tl: Timeline): Promise<Record<string, Banner
   const out: Record<string, BannerRender> = {};
   const segs = segments(tl).filter((s) => s.clip.kind === 'title' && isBanner(s.clip.title));
   if (segs.length === 0) return out;
-  const logo = await loadLogo();
   const { width: W, height: H } = tl;
   const c = blank(W, H);
   const ctx = c.getContext('2d')!;
   const frame = async (style: TitleStyle, state: BannerState) => {
+    const logo = await loadLogo(bannerDesign(style)?.brand);
     ctx.clearRect(0, 0, W, H);
     drawBanner(ctx, logo, style, W, H, state);
     return toPng(c);
@@ -321,7 +323,7 @@ export async function renderBanners(tl: Timeline): Promise<Record<string, Banner
 
 /** A small still of the banner for the Text tile. */
 export async function bannerThumb(style: TitleStyle, w: number, h: number): Promise<string> {
-  const logo = await loadLogo();
+  const logo = await loadLogo(bannerDesign(style)?.brand);
   // Drawn at a real frame size, then scaled, so it looks like the real thing.
   const W = 1280;
   const H = 720;

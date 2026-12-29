@@ -1,9 +1,10 @@
+import { isBannerTemplate } from './banner';
 import type { MediaKind } from './media';
 import type { Timeline } from './timeline';
 import { isHexColor } from './chromaKey';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 6;
+export const PROJECT_VERSION = 7;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -148,7 +149,7 @@ function validateTitle(t: unknown, w: string) {
     fail(`${w}.position`, 'is not a position');
   if (typeof t['bold'] !== 'boolean') fail(`${w}.bold`, 'must be true or false');
   if (typeof t['background'] !== 'boolean') fail(`${w}.background`, 'must be true or false');
-  if (t['template'] !== undefined && t['template'] !== 'molloy-banner')
+  if (t['template'] !== undefined && !isBannerTemplate(t['template']))
     fail(`${w}.template`, 'is not a title design');
 }
 
@@ -159,6 +160,8 @@ function validateEffects(c: Json, w: string) {
   for (const k of ['fadeInUs', 'fadeOutUs', 'transitionInUs', 'logoInUs']) {
     if (c[k] !== undefined) int(c[k], `${w}.${k}`);
   }
+  if (c['logoBrand'] !== undefined && c['logoBrand'] !== 'forced-entry')
+    fail(`${w}.logoBrand`, 'is not a logo');
   if (
     c['stinger'] !== undefined &&
     (typeof c['stinger'] !== 'string' || !/^[a-z0-9-]{1,40}$/.test(c['stinger']))
@@ -223,6 +226,8 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   (p) => ({ ...p, version: 5 }),
   // 5 → 6: animated title designs (`title.template`). Optional; only the version changes.
   (p) => ({ ...p, version: 6 }),
+  // 6 → 7: F0rced Entry branding (`logoBrand`, a second banner). Optional; only the version changes.
+  (p) => ({ ...p, version: 7 }),
 ];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */

@@ -67,14 +67,14 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 | Colour    | Brightness, contrast, saturation (0–200 %), sepia (0–100 %) and hue (±180°). Double-click a slider to reset.                                                    |
 | Fades     | Fade in/out from black and silence.                                                                                                                             |
 | Crossfade | Dissolve from the clip that ends where this one starts, centred on the cut. It needs media beyond the cut on both sides and is shortened if there isn't enough. |
-| Logo      | **Logo in**: the Molloy logo zooms over the clip's start, dipping through black (see below). Replaces a crossfade.                                              |
+| Logo      | **Logo in**: the Molloy or F0rced Entry logo zooms over the clip's start, dipping through black (see below). Replaces a crossfade.                              |
 | Volume    | Gain −60 to +12 dB, or keyframes (added at the playhead) interpolated in dB.                                                                                    |
 | Titles    | **+ Title** (or T) adds one at the playhead on the top video track: text, size, colour, position, bold, background box.                                         |
 
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles); older builds refuse newer files rather than dropping what they don’t understand.
+format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles, format 7 F0rced Entry branding); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Built-in clips
 
@@ -88,20 +88,48 @@ files in `assets/clips` and rebuild (`npm.cmd run dist`).
 The strip on the far left switches the panel next to it between **Media** (the bin) and
 ready-made presets (`src/renderer/src/lib/library.ts`):
 
-| Tab         | Presets                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| Text        | Molloy banner, title, headline, lower third, subtitle, top caption, callout, chapter, end |
-| Transitions | Crossfade 0.5/1/2 s, 3D logo, logo 1/2 s, dip to black, fades, remove                     |
-| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy  |
-| Chroma key  | Settings panel for the selected clip (see below)                                          |
-| Speed       | 0.25× to 4×                                                                               |
-| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                    |
+| Tab         | Presets                                                                                                        |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| Text        | Molloy banner, F0rced Entry banner, title, headline, lower third, subtitle, top caption, callout, chapter, end |
+| Transitions | Crossfade 0.5/1/2 s, 3D logo and logo 1/2 s (Molloy and F0rced Entry), dip to black, fades, remove             |
+| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy                       |
+| Chroma key  | Settings panel for the selected clip (see below)                                                               |
+| Speed       | 0.25× to 4×                                                                                                    |
+| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                                         |
 
 Click a preset to apply it to the selected timeline clips (text is added at the playhead), or
 drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest the cursor. Each
 application is one undo step; clips a preset doesn't suit are skipped. Filter tiles preview on
 the selected clip's thumbnail, and every preset is an ordinary clip setting you can fine-tune in
 the Clip inspector.
+
+## F0rced Entry set
+
+Everything Molloy has, for the EVE Online corporation F0rced Entry (ivory flame, crossed swords,
+black and red):
+
+- **Built-in clips:** _F0rced Entry Intro_ (9 s, "PRESENTS") and _F0rced Entry Mini Intro_ (6.1 s,
+  fades out): a sealed door is cut open and blown apart, the swords clash and the flame ignites.
+- **Transitions:** _F0rced 3D_ (stinger) and _F0rced 1 s / 2 s_ (logo over a red glow). The Clip
+  inspector can switch an existing transition between the two logos.
+- **Text:** _F0rced Entry_ banner, same layout and animation as the Molloy one. Banner designs are
+  colour tables in `src/shared/banner.ts`.
+
+The sources are in `assets/source/forced-entry`. Run from the repo root (needs Python with numpy
+and Pillow, Blender and FFmpeg):
+
+```
+python assets/source/forced-entry/trace_logo.py
+npx.cmd electron assets/source/forced-entry/render.cjs logo src/renderer/src/assets/logo-forced-entry.png
+node assets/source/forced-entry/sound.mjs intro intro.wav
+npx.cmd electron assets/source/forced-entry/render.cjs video intro intro.wav "assets/clips/F0rced Entry Intro.mp4"
+blender -b assets/source/logo-stinger.blend --python assets/source/forced-entry/build_stinger.py
+blender -b assets/source/forced-entry/stinger.blend -o C:/temp/f_#### -a
+node assets/source/forced-entry/sound.mjs stinger whoosh.wav
+```
+
+Use `mini` instead of `intro` for the short clip; what happens when, and the wording, is in
+`times.mjs`. The stinger is then encoded with the FFmpeg command under _3D logo transition_.
 
 ## Molloy banner
 
@@ -137,7 +165,7 @@ taken from the clip's own colours, before its colour correction.
 
 ## 3D logo transition (stinger)
 
-**3D logo** (Transitions tab, or **3D logo transition in** in the Clip inspector) plays a
+**3D logo** (Transitions tab, or **3D logo in** in the Clip inspector) plays a
 3-second pre-rendered clip over a cut: the Molloy logo spins in from the distance, holds for a
 second while a light sweeps across it and the picture dims, then rushes the camera, covering
 the whole frame at the cut, with its own whoosh-and-hit sound. The new clip starts 2.33 s into
@@ -145,7 +173,7 @@ it, while the frame is covered, and the stinger is snapped to the timeline's fra
 preview and export switch at the same frame. It plays over all tracks, needs no media beyond the
 cut, and shows as a **3D LOGO** band on the timeline.
 
-Stingers live in `assets/stingers` (installed to `resourcesstingers`) as VP9 WebM with alpha
+Stingers live in `assets/stingers` (installed to `resources\stingers`) as VP9 WebM with alpha
 and Opus sound, listed in `src/shared/stinger.ts` with their cut point. The 3D logo was
 rendered in Blender from `assets/source/logo-stinger.blend` (scene "Logo Stinger", EEVEE,
 1920×1080, 30 fps, transparent film) with the sound from `assets/source/stinger-sound.mjs`, and encoded with:

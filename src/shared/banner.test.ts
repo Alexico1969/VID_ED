@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BANNER_HOLD,
+  bannerDesign,
+  isBannerTemplate,
   BANNER_IN_US,
   BANNER_OUT_US,
   bannerFrames,
@@ -49,5 +51,17 @@ describe('banner timing', () => {
     const short = bannerFrames(0.5 * S, fps);
     expect(short.outStart).toBeGreaterThanOrEqual(short.inCount);
     expect(short.outStart).toBeLessThanOrEqual(short.total);
+  });
+});
+
+describe('banner designs', () => {
+  it('each has its own brand; plain titles have none', () => {
+    const title = { text: '', size: 0.05, color: '#ffffff', bold: true, background: false };
+    const style = { ...title, position: 'lower-third' as const };
+    expect(bannerDesign(style)).toBeUndefined();
+    expect(bannerDesign({ ...style, template: 'molloy-banner' })?.brand).toBeUndefined();
+    expect(bannerDesign({ ...style, template: 'forced-entry-banner' })?.brand).toBe('forced-entry');
+    expect(isBannerTemplate('forced-entry-banner')).toBe(true);
+    expect(isBannerTemplate('toString')).toBe(false);
   });
 });

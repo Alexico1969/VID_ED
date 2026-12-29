@@ -7,38 +7,51 @@ import {
   logoStateAt,
   type LogoState,
 } from '@shared/logoTransition';
-import type { Timeline } from '@shared/timeline';
-import logoUrl from '../assets/logo-transition.png';
+import type { LogoBrand, Timeline } from '@shared/timeline';
+import forcedEntryUrl from '../assets/logo-forced-entry.png';
+import molloyUrl from '../assets/logo-transition.png';
 
-export { logoUrl };
+type Brand = LogoBrand | 'molloy';
 
-let logo: HTMLImageElement | null = null;
-let loaded: Promise<HTMLImageElement> | null = null;
+export const LOGO_URLS: Readonly<Record<Brand, string>> = {
+  molloy: molloyUrl,
+  'forced-entry': forcedEntryUrl,
+};
+
+/** Light behind the logo in the transition, as "r, g, b" (the logo's own background is red). */
+const GLOW: Partial<Record<Brand, string>> = { 'forced-entry': '190, 12, 6' };
+
+const logos = new Map<Brand, HTMLImageElement>();
+const loading = new Map<Brand, Promise<HTMLImageElement>>();
 const waiting = new Set<() => void>();
 
-/** The logo image once it has loaded (null until then; `onLoad` runs when it arrives). */
-export function logoImage(onLoad?: () => void): HTMLImageElement | null {
-  if (logo?.complete && logo.naturalWidth > 0) return logo;
+/** A brand's logo once it has loaded (null until then; `onLoad` runs when it arrives). */
+export function logoImage(brand: Brand = 'molloy', onLoad?: () => void): HTMLImageElement | null {
+  const logo = logos.get(brand);
+  if (logo) return logo;
   if (onLoad) waiting.add(onLoad);
-  void loadLogo();
+  void loadLogo(brand);
   return null;
 }
 
-export function loadLogo(): Promise<HTMLImageElement> {
-  loaded ??= new Promise((resolve, reject) => {
+export function loadLogo(brand: Brand = 'molloy'): Promise<HTMLImageElement> {
+  const known = loading.get(brand);
+  if (known) return known;
+  const loaded = new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      logo = img;
+      logos.set(brand, img);
       for (const fn of waiting) fn();
       waiting.clear();
       resolve(img);
     };
     img.onerror = () => {
-      loaded = null;
+      loading.delete(brand);
       reject(new Error('The transition logo could not be loaded'));
     };
-    img.src = logoUrl;
+    img.src = LOGO_URLS[brand];
   });
+  loading.set(brand, loaded);
   return loaded;
 }
 
@@ -49,6 +62,7 @@ export function drawLogo(
   W: number,
   H: number,
   s: LogoState,
+  brand: Brand = 'molloy',
 ): void {
   ctx.save();
   if (s.backdrop > 0) {
@@ -63,6 +77,16 @@ export function drawLogo(
     const h = h0 * s.scale;
     const w = h * aspect;
     ctx.globalAlpha = s.alpha;
+    const glow = GLOW[brand];
+    if (glow) {
+      const r = h * 0.95;
+      const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, r);
+      g.addColorStop(0, `rgba(${glow}, 0.75)`);
+      g.addColorStop(0.45, `rgba(${glow}, 0.3)`);
+      g.addColorStop(1, `rgba(${glow}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
   }
@@ -80,18 +104,26 @@ export async function renderLogoFrames(
 ): Promise<Record<string, { first: number; frames: Uint8Array[] }>> {
   const spans = logoSpans(tl);
   if (spans.length === 0) return {};
-  const img = await loadLogo();
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   const out: Record<string, { first: number; frames: Uint8Array[] }> = {};
   for (const span of spans) {
+    const brand = span.clip.logoBrand;
+    const img = await loadLogo(brand);
     const { first, count } = logoFrames(span, tl.fps);
     const frames: Uint8Array[] = [];
     for (let k = first; k < first + count; k++) {
       ctx.clearRect(0, 0, width, height);
-      drawLogo(ctx, img, width, height, logoStateAt(logoProgress(span, frameTime(k, tl.fps))));
+      drawLogo(
+        ctx,
+        img,
+        width,
+        height,
+        logoStateAt(logoProgress(span, frameTime(k, tl.fps))),
+        brand,
+      );
       frames.push(await png(canvas));
     }
     out[span.clip.id] = { first, frames };

@@ -230,7 +230,7 @@ describe('format 6', () => {
         template: 'molloy-banner',
       },
     };
-    expect(parseProject(mutate((p) => (p.version = 5))).version).toBe(6);
+    expect(parseProject(mutate((p) => (p.version = 5))).version).toBe(PROJECT_VERSION);
     const p = parseProject(mutate((p) => p.timeline.clips.push(title)));
     expect(p.timeline.clips[2]!.title?.template).toBe('molloy-banner');
     expect(() =>
@@ -240,5 +240,18 @@ describe('format 6', () => {
         ),
       ),
     ).toThrow('title.template');
+  });
+
+  it('format 7: keeps F0rced Entry branding and rejects unknown logos', () => {
+    expect(parseProject(mutate((p) => (p.version = 6))).version).toBe(PROJECT_VERSION);
+    const p = parseProject(
+      mutate((p) => {
+        Object.assign(p.timeline.clips[0]!, { logoInUs: 1000000, logoBrand: 'forced-entry' });
+      }),
+    );
+    expect(p.timeline.clips[0]!.logoBrand).toBe('forced-entry');
+    expect(() =>
+      parseProject(mutate((p) => Object.assign(p.timeline.clips[0]!, { logoBrand: 'acme' }))),
+    ).toThrow('logoBrand');
   });
 });

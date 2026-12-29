@@ -102,6 +102,16 @@ describe('cut transitions', () => {
     ).toBeUndefined();
   });
 
+  it('F0rced Entry logos carry their brand until the logo is replaced or removed', () => {
+    const r = applyEffect(t, fx('logo-forced-entry-1'), ['b'], ctx, 'start').timeline;
+    expect(get(r, 'b')).toMatchObject({ logoInUs: S, logoBrand: 'forced-entry' });
+    const on = (id: string) => get(applyEffect(r, fx(id), ['b'], ctx, 'start').timeline, 'b');
+    expect(on('logo-1').logoInUs).toBe(S);
+    for (const id of ['logo-1', 'crossfade-1', 'stinger-forced-entry-3d', 'no-transition'])
+      expect(on(id).logoBrand).toBeUndefined();
+    expect(on('stinger-forced-entry-3d').stinger).toBe('forced-entry-3d');
+  });
+
   it('logo skips audio clips', () => {
     const a = tl(['s', 'a1', 0, 2, 'audio']);
     expect(applyEffect(a, fx('logo-1'), ['s'], ctx).applied).toBe(0);

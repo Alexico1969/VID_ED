@@ -30,6 +30,13 @@ export const STINGERS: readonly StingerDef[] = [
     cutUs: 2_333_333,
     durationUs: 3_010_000,
   },
+  {
+    id: 'forced-entry-3d',
+    label: 'F0rced Entry 3D logo',
+    file: 'forced-entry-3d.webm',
+    cutUs: 2_333_333,
+    durationUs: 3_010_000,
+  },
 ];
 
 export const stingerDef = (id: string | undefined) => STINGERS.find((s) => s.id === id);
