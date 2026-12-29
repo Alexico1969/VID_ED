@@ -143,7 +143,7 @@ and Pillow, Blender and FFmpeg):
 ```
 python assets/source/forced-entry/trace_logo.py
 npx.cmd electron assets/source/forced-entry/render.cjs logo src/renderer/src/assets/logo-forced-entry.png
-node assets/source/forced-entry/sound.mjs intro intro.wav
+python assets/source/intro-sound/mix.py forced-entry intro intro.wav
 npx.cmd electron assets/source/forced-entry/render.cjs video intro intro.wav "assets/clips/F0rced Entry Intro.mp4"
 blender -b assets/source/logo-stinger.blend --python assets/source/forced-entry/build_stinger.py
 blender -b assets/source/forced-entry/stinger.blend -o C:/temp/f_#### -a
