@@ -1433,3 +1433,48 @@ kbd {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* Blocks in the program viewer */
+
+.block-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.block-frame {
+  position: relative;
+  flex: none;
+}
+.block-box {
+  position: absolute;
+  box-sizing: border-box;
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+  outline: none;
+}
+.block-box:hover {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 45%);
+}
+.block-box.active {
+  box-shadow:
+    0 0 0 1px #ff5a3c,
+    0 0 10px rgb(255 60 30 / 45%);
+}
+.block-handle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  touch-action: none;
+}
+.block-handle::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  background: #f3ebdb;
+  border: 1px solid #8d170c;
+}

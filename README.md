@@ -74,7 +74,7 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles, format 7 F0rced Entry branding, format 8 text effects); older builds refuse newer files rather than dropping what they don’t understand.
+format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles, format 7 F0rced Entry branding, format 8 text effects, format 9 blocks); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Built-in clips
 
@@ -91,6 +91,7 @@ ready-made presets (`src/renderer/src/lib/library.ts`):
 | Tab         | Presets                                                                                                                           |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Text        | Molloy banner, F0rced Entry banner, five text effects, title, headline, lower third, subtitle, top caption, callout, chapter, end |
+| Blocks      | Steel plate, hazard, classified, recruiting, emblem, blackout: solid rectangles that hide things                                  |
 | Transitions | Crossfade 0.5/1/2 s, 3D logo and logo 1/2 s (Molloy and F0rced Entry), dip to black, fades, remove                                |
 | Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy                                          |
 | Chroma key  | Settings panel for the selected clip (see below)                                                                                  |
@@ -102,6 +103,20 @@ drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest
 application is one undo step; clips a preset doesn't suit are skipped. Filter tiles preview on
 the selected clip's thumbnail, and every preset is an ordinary clip setting you can fine-tune in
 the Clip inspector.
+
+## Blocks
+
+**Blocks** cover part of the picture to hide it (chat, names, locations), in the F0rced Entry
+style. Click one to add it from the playhead to the end of the footage under it, on its own track
+above everything. With playback paused, drag it in the viewer to move it and pull its edges or
+corners to stretch it; it snaps to the frame's edges and centre (Alt turns that off), and arrow
+keys nudge it (Shift: 10 pixels). Style, label, colour and exact position are in the Clip inspector.
+
+Blocks are solid from their first frame to their last: fades and crossfades are ignored, and
+edges round outwards to whole pixels. They stay put, so follow something that moves with several
+shorter blocks, or a bigger one. If you later move, lengthen or crossfade the footage, check the
+block still covers it. Geometry is in `src/shared/block.ts`, drawing in
+`src/renderer/src/lib/blockRaster.ts`.
 
 ## F0rced Entry set
 

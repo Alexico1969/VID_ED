@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { bannerDesign } from '@shared/banner';
+import { BLOCK_STYLES, clampRect } from '@shared/block';
 import { TEXT_FX, textFxDef } from '@shared/textFx';
 import { STINGERS } from '@shared/stinger';
 import { MAX_LOGO_US } from '@shared/logoTransition';
@@ -13,7 +14,14 @@ import {
   speedOf,
   transitionHalf,
 } from '@shared/effects';
-import type { Clip, ClipColor, TextFxTemplate, TitlePosition } from '@shared/timeline';
+import type {
+  BlockRect,
+  BlockStyle,
+  Clip,
+  ClipColor,
+  TextFxTemplate,
+  TitlePosition,
+} from '@shared/timeline';
 import { formatDuration } from '../lib/format';
 import { formatTimecode, frameAt } from '../lib/timecode';
 import { itemForMedia, useMediaStore } from '../state/media';
@@ -50,7 +58,9 @@ export function ClipInspector({ clip }: { clip: Clip }) {
         <Prop label="Duration">{formatDuration(clip.duration, true)}</Prop>
       </dl>
 
-      {clip.kind === 'title' && clip.title && <TitleSection clip={clip} />}
+      {clip.kind === 'title' &&
+        clip.title &&
+        (clip.title.block ? <BlockSection clip={clip} /> : <TitleSection clip={clip} />)}
 
       {timed && (
         <Section title="Speed">
@@ -106,90 +116,93 @@ export function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
 
-      <Section title="Fades">
-        <SecondsField
-          label="Fade in"
-          value={clip.fadeInUs ?? 0}
-          max={clip.duration}
-          onChange={(us) => update(clip.id, { fadeInUs: us })}
-        />
-        <SecondsField
-          label="Fade out"
-          value={clip.fadeOutUs ?? 0}
-          max={clip.duration}
-          onChange={(us) => update(clip.id, { fadeOutUs: us })}
-        />
-        {prev ? (
-          <>
-            <SecondsField
-              label="Crossfade in"
-              value={clip.transitionInUs ?? 0}
-              max={Math.min(clip.duration, prev.duration) * 2}
-              onChange={(us) => update(clip.id, { transitionInUs: us })}
-            />
-            {(clip.transitionInUs ?? 0) > 0 && effectiveTransition < (clip.transitionInUs ?? 0) && (
-              <p className="hint warn">
-                {effectiveTransition > 0
-                  ? `Limited to ${secs(effectiveTransition)} s by the media available beyond the cut.`
-                  : 'No media beyond the cut on one side, so there is nothing to crossfade.'}
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="hint">Crossfades need a clip ending exactly where this one starts.</p>
-        )}
-        {visual && (
-          <>
-            <div className="field-row">
-              <label>
-                3D logo in{' '}
-                <select
-                  value={clip.stinger ?? ''}
-                  onChange={(e) => update(clip.id, { stinger: e.target.value })}
-                >
-                  <option value="">None</option>
-                  {STINGERS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {clip.stinger && !stingerReady && (
-              <p className="hint warn">The 3D logo isn’t available in this build.</p>
-            )}
-            <SecondsField
-              label="Logo in"
-              value={clip.logoInUs ?? 0}
-              max={Math.min(MAX_LOGO_US, clip.duration * 2)}
-              onChange={(us) => update(clip.id, { logoInUs: us })}
-            />
-            {(clip.logoInUs ?? 0) > 0 && (
+      {!clip.title?.block && (
+        <Section title="Fades">
+          <SecondsField
+            label="Fade in"
+            value={clip.fadeInUs ?? 0}
+            max={clip.duration}
+            onChange={(us) => update(clip.id, { fadeInUs: us })}
+          />
+          <SecondsField
+            label="Fade out"
+            value={clip.fadeOutUs ?? 0}
+            max={clip.duration}
+            onChange={(us) => update(clip.id, { fadeOutUs: us })}
+          />
+          {prev ? (
+            <>
+              <SecondsField
+                label="Crossfade in"
+                value={clip.transitionInUs ?? 0}
+                max={Math.min(clip.duration, prev.duration) * 2}
+                onChange={(us) => update(clip.id, { transitionInUs: us })}
+              />
+              {(clip.transitionInUs ?? 0) > 0 &&
+                effectiveTransition < (clip.transitionInUs ?? 0) && (
+                  <p className="hint warn">
+                    {effectiveTransition > 0
+                      ? `Limited to ${secs(effectiveTransition)} s by the media available beyond the cut.`
+                      : 'No media beyond the cut on one side, so there is nothing to crossfade.'}
+                  </p>
+                )}
+            </>
+          ) : (
+            <p className="hint">Crossfades need a clip ending exactly where this one starts.</p>
+          )}
+          {visual && (
+            <>
               <div className="field-row">
                 <label>
-                  Logo{' '}
+                  3D logo in{' '}
                   <select
-                    value={clip.logoBrand ?? 'molloy'}
-                    onChange={(e) =>
-                      update(clip.id, { logoBrand: e.target.value as 'molloy' | 'forced-entry' })
-                    }
+                    value={clip.stinger ?? ''}
+                    onChange={(e) => update(clip.id, { stinger: e.target.value })}
                   >
-                    <option value="molloy">Molloy</option>
-                    <option value="forced-entry">F0rced Entry</option>
+                    <option value="">None</option>
+                    {STINGERS.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
-            )}
-            {(clip.logoInUs ?? 0) > 0 && (
-              <p className="hint">
-                The logo zooms over this clip’s start, dipping through black. Setting a crossfade
-                replaces it.
-              </p>
-            )}
-          </>
-        )}
-      </Section>
+              {clip.stinger && !stingerReady && (
+                <p className="hint warn">The 3D logo isn’t available in this build.</p>
+              )}
+              <SecondsField
+                label="Logo in"
+                value={clip.logoInUs ?? 0}
+                max={Math.min(MAX_LOGO_US, clip.duration * 2)}
+                onChange={(us) => update(clip.id, { logoInUs: us })}
+              />
+              {(clip.logoInUs ?? 0) > 0 && (
+                <div className="field-row">
+                  <label>
+                    Logo{' '}
+                    <select
+                      value={clip.logoBrand ?? 'molloy'}
+                      onChange={(e) =>
+                        update(clip.id, { logoBrand: e.target.value as 'molloy' | 'forced-entry' })
+                      }
+                    >
+                      <option value="molloy">Molloy</option>
+                      <option value="forced-entry">F0rced Entry</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+              {(clip.logoInUs ?? 0) > 0 && (
+                <p className="hint">
+                  The logo zooms over this clip’s start, dipping through black. Setting a crossfade
+                  replaces it.
+                </p>
+              )}
+            </>
+          )}
+        </Section>
+      )}
 
       {audible && <VolumeSection clip={clip} playheadUs={playheadUs} />}
     </div>
@@ -264,6 +277,102 @@ function VolumeSection({ clip, playheadUs }: { clip: Clip; playheadUs: number })
       >
         Add keyframe at playhead
       </button>
+    </Section>
+  );
+}
+
+function BlockSection({ clip }: { clip: Clip }) {
+  const title = clip.title!;
+  const block = title.block!;
+  const set = (patch: Partial<typeof title>, key?: string) =>
+    useTimelineStore
+      .getState()
+      .updateClip(
+        clip.id,
+        { title: { ...title, ...patch } },
+        key ? `${clip.id}:title:${key}` : undefined,
+      );
+  const place = (r: Partial<BlockRect>, key?: string) =>
+    set({ block: { ...block, ...clampRect({ ...block, ...r }) } }, key);
+  const field = (k: keyof BlockRect, label: string) => (
+    <label className="seconds-field">
+      <span>{label}</span>
+      <input
+        type="number"
+        min={k === 'w' || k === 'h' ? 1 : 0}
+        max={100}
+        step={0.5}
+        value={Math.round(block[k] * 1000) / 10}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (e.target.value !== '' && Number.isFinite(v)) place({ [k]: v / 100 }, `block-${k}`);
+        }}
+      />
+      <span className="unit">%</span>
+    </label>
+  );
+  return (
+    <Section title="Block">
+      <div className="field-row">
+        <label>
+          Style{' '}
+          <select
+            value={block.style}
+            onChange={(e) => set({ block: { ...block, style: e.target.value as BlockStyle } })}
+          >
+            {Object.entries(BLOCK_STYLES).map(([id, s]) => (
+              <option key={id} value={id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="hint">
+        Drag the block in the viewer to move it, and its edges or corners to stretch it. Hold Alt to
+        stop it snapping; arrow keys nudge it.
+      </p>
+      <textarea
+        className="title-text"
+        rows={2}
+        value={title.text}
+        placeholder="Label (optional)"
+        aria-label="Block label"
+        onChange={(e) => set({ text: e.target.value }, 'text')}
+      />
+      <Slider
+        label="Label size"
+        value={title.size}
+        min={0.02}
+        max={0.25}
+        step={0.005}
+        format={(v) => `${Math.round(v * 1000) / 10}%`}
+        onChange={(v) => set({ size: v }, 'size')}
+        reset={0.05}
+      />
+      <div className="field-row">
+        <label>
+          Label colour{' '}
+          <input
+            type="color"
+            value={title.color}
+            onChange={(e) => set({ color: e.target.value }, 'color')}
+          />
+        </label>
+      </div>
+      {field('x', 'Left')}
+      {field('y', 'Top')}
+      {field('w', 'Width')}
+      {field('h', 'Height')}
+      <div className="field-row">
+        <button className="btn" onClick={() => place({ x: 0, w: 1 })}>
+          Full width
+        </button>
+        <button className="btn" onClick={() => place({ y: 0, h: 1 })}>
+          Full height
+        </button>
+      </div>
+      <p className="hint">Blocks are always solid, so fades and crossfades don’t apply to them.</p>
     </Section>
   );
 }

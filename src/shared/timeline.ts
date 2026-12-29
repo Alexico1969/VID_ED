@@ -45,6 +45,17 @@ export type BannerTemplate = 'molloy-banner' | 'forced-entry-banner';
 /** Animated text effects (see @shared/textFx). */
 export type TextFxTemplate = 'fx-terminal' | 'fx-decrypt' | 'fx-lock' | 'fx-torch' | 'fx-warp';
 
+/** Looks for blocks that cover part of the picture (see @shared/block). */
+export type BlockStyle = 'steel' | 'hazard' | 'classified' | 'emblem' | 'blackout';
+
+/** A rectangle as fractions of the frame. */
+export interface BlockRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export type TitlePosition = 'center' | 'lower-third' | 'top';
 
 export interface TitleStyle {
@@ -59,6 +70,8 @@ export interface TitleStyle {
   background: boolean;
   /** An animated design instead of plain text (see @shared/banner); position and box don't apply. */
   template?: BannerTemplate | TextFxTemplate;
+  /** Makes this a solid block covering part of the picture; the text is its label. */
+  block?: BlockRect & { style: BlockStyle };
 }
 
 export interface Clip {

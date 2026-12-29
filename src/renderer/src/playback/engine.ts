@@ -6,6 +6,7 @@ import type { StingerTable } from '@shared/stinger';
 import type { Timeline, Us } from '@shared/timeline';
 import { textFxDef } from '@shared/textFx';
 import { textFxCanvas } from '../lib/textFxRaster';
+import { blockPicture } from '../lib/blockRaster';
 import { bannerCanvas } from '../lib/bannerRaster';
 import { drawLogo, logoImage } from '../lib/logoRaster';
 import { titleCanvas } from '../lib/titleRaster';
@@ -465,7 +466,13 @@ export class TimelineEngine {
       ctx.globalAlpha = alpha;
       ctx.filter = cssFilter(clip.color);
 
-      if (clip.kind === 'title' && clip.title) {
+      if (clip.title?.block) {
+        const { canvas: c, at } = blockPicture(clip.id, clip.title, tl.width, tl.height, () =>
+          this.requestFrame(),
+        );
+        const [sx, sy] = [W / tl.width, H / tl.height];
+        ctx.drawImage(c, at.x * sx, at.y * sy, at.w * sx, at.h * sy);
+      } else if (clip.kind === 'title' && clip.title) {
         // Rendered at sequence size (same bitmap as the export), scaled to the preview.
         const banner = bannerDesign(clip.title);
         const picture = banner

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BlockOverlay } from './BlockOverlay';
 import { formatTimecode, frameAt } from '../lib/timecode';
 import { TimelineEngine, type ResolvedSource } from '../playback/engine';
 import { itemForMedia, playbackUrl, useMediaStore } from '../state/media';
@@ -166,6 +167,7 @@ export function ProgramMonitor() {
           width={Math.round(width * scale)}
           height={Math.round(height * scale)}
         />
+        {!picking && <BlockOverlay width={width} height={height} />}
         {endUs === 0 && <span className="viewer-hint placeholder">The timeline is empty</span>}
         {picking && (
           <span className="pick-banner">

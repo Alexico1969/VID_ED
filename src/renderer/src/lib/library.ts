@@ -4,8 +4,10 @@
  */
 import { BANNERS } from '@shared/banner';
 import { TEXT_FX } from '@shared/textFx';
+import { BLOCK_STYLES } from '@shared/block';
 import { MIN_DB, NEUTRAL_COLOR } from '@shared/effects';
 import type {
+  BlockStyle,
   Clip,
   ClipColor,
   LogoBrand,
@@ -15,11 +17,13 @@ import type {
 } from '@shared/timeline';
 import { clipsOnTrack, setSpeed, updateClip } from '../timeline/ops';
 
-export type LibraryTab = 'media' | 'text' | 'transitions' | 'filters' | 'key' | 'speed' | 'audio';
+export type LibraryTab =
+  'media' | 'text' | 'blocks' | 'transitions' | 'filters' | 'key' | 'speed' | 'audio';
 
 export const LIBRARY_TABS: ReadonlyArray<{ id: LibraryTab; label: string }> = [
   { id: 'media', label: 'Media' },
   { id: 'text', label: 'Text' },
+  { id: 'blocks', label: 'Blocks' },
   { id: 'transitions', label: 'Transitions' },
   { id: 'filters', label: 'Filters' },
   { id: 'key', label: 'Chroma key' },
@@ -117,6 +121,43 @@ export const TEXT_PRESETS: readonly TextPreset[] = [
   },
 ];
 
+// --- Blocks ----------------------------------------------------------------------------------
+
+function block(
+  style: BlockStyle,
+  text: string,
+  w: number,
+  h: number,
+  { id = style as string, label = BLOCK_STYLES[style].label } = {},
+): TextPreset {
+  const { hint } = BLOCK_STYLES[style];
+  return {
+    id: `block-${id}`,
+    label,
+    hint,
+    style: {
+      text,
+      size: 0.05,
+      color: style === 'classified' ? '#ff3b22' : '#f3ebdb',
+      bold: true,
+      block: { style, x: (1 - w) / 2, y: (1 - h) / 2, w, h },
+    },
+  };
+}
+
+/** Solid rectangles that hide part of the picture. */
+export const BLOCK_PRESETS: readonly TextPreset[] = [
+  block('steel', '', 0.3, 0.2),
+  block('hazard', 'RESTRICTED', 0.3, 0.2),
+  block('classified', 'CLASSIFIED', 0.3, 0.12, { label: 'Classified' }),
+  block('classified', 'F0RCED ENTRY IS RECRUITING', 0.64, 0.12, {
+    id: 'recruiting',
+    label: 'Recruiting',
+  }),
+  block('emblem', '', 0.24, 0.3),
+  block('blackout', '', 0.3, 0.12),
+];
+
 // --- Clip effects ----------------------------------------------------------------------------
 
 /** What an effect needs to know beyond the timeline. */
@@ -128,9 +169,12 @@ export interface EffectContext {
 /** For cut-based transitions dropped on a clip: the cut at its start or its end. */
 export type Side = 'start' | 'end';
 
+/** Tabs whose presets change existing clips. */
+export type EffectTab = Exclude<LibraryTab, 'media' | 'text' | 'blocks' | 'key'>;
+
 export interface ClipEffect {
   id: string;
-  tab: Exclude<LibraryTab, 'media' | 'text' | 'key'>;
+  tab: EffectTab;
   label: string;
   hint: string;
   /** Filters: the colour they set (also used for the tile's preview). */
@@ -384,7 +428,8 @@ export const CLIP_EFFECTS: readonly ClipEffect[] = [
 ];
 
 export const effectById = (id: string) => CLIP_EFFECTS.find((e) => e.id === id);
-export const textPresetById = (id: string) => TEXT_PRESETS.find((p) => p.id === id);
+export const textPresetById = (id: string) =>
+  [...TEXT_PRESETS, ...BLOCK_PRESETS].find((p) => p.id === id);
 
 /**
  * Applies an effect to several clips as one edit. Clips it doesn't suit are skipped; returns
@@ -401,6 +446,8 @@ export function applyEffect(
   let applied = 0;
   for (const id of ids) {
     const clip = next.clips.find((c) => c.id === id);
+    // Blocks must stay solid and in place, so transitions don't apply to them.
+    if (clip?.title?.block && effect.tab === 'transitions') continue;
     if (!clip || !effect.accepts(clip, next, ctx)) continue;
     next = effect.apply(next, clip, side, ctx);
     applied++;

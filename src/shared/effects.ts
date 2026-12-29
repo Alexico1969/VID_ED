@@ -79,7 +79,9 @@ function headHandle(c: Clip): number {
  */
 export function transitionHalf(a: Clip | undefined, b: Clip): Us {
   const want = b.transitionInUs ?? 0;
-  if (!a || want <= 0 || a.start + a.duration !== b.start || a.trackId !== b.trackId) return 0;
+  // Blocks hide things: a dissolve would show what's underneath.
+  if (!a || a.title?.block || b.title?.block) return 0;
+  if (want <= 0 || a.start + a.duration !== b.start || a.trackId !== b.trackId) return 0;
   const half = Math.min(want / 2, tailHandle(a), headHandle(b), a.duration / 2, b.duration / 2);
   return Math.max(0, Math.floor(half));
 }
@@ -93,8 +95,9 @@ export function segments(tl: Timeline): Segment[] {
     clips.forEach((c, i) => {
       const hIn = halves[i]!;
       const hOut = halves[i + 1] ?? 0;
-      const fadeIn = Math.min(c.fadeInUs ?? 0, c.duration);
-      const fadeOut = Math.min(c.fadeOutUs ?? 0, c.duration);
+      const solid = !!c.title?.block;
+      const fadeIn = solid ? 0 : Math.min(c.fadeInUs ?? 0, c.duration);
+      const fadeOut = solid ? 0 : Math.min(c.fadeOutUs ?? 0, c.duration);
       out.push({
         clip: c,
         start: c.start - hIn,

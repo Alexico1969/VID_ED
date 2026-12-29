@@ -6,6 +6,8 @@ import {
   CLIP_EFFECTS,
   LIBRARY_TABS,
   TEXT_PRESETS,
+  BLOCK_PRESETS,
+  type EffectTab,
   type ClipEffect,
   type LibraryTab,
   type TextPreset,
@@ -14,6 +16,7 @@ import { bannerThumb } from '../lib/bannerRaster';
 import { LOGO_URLS } from '../lib/logoRaster';
 import { isBanner } from '@shared/banner';
 import { textFxDef } from '@shared/textFx';
+import { blockThumb } from '../lib/blockRaster';
 import { textFxThumb } from '../lib/textFxRaster';
 import forcedEntryStinger from '../assets/stinger-forced-entry-3d.jpg';
 import molloyStinger from '../assets/stinger-molloy-3d.jpg';
@@ -64,6 +67,12 @@ function RailIcon({ tab }: { tab: LibraryTab }) {
       </>
     ),
     text: <path d="M5 6h14M12 6v13M9 19h6" />,
+    blocks: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" strokeDasharray="3 2" />
+        <rect x="7" y="9" width="10" height="6" fill="currentColor" />
+      </>
+    ),
     transitions: (
       <>
         <rect x="2.5" y="6" width="11" height="12" rx="1.5" />
@@ -125,9 +134,9 @@ export function LibraryPanel() {
 
 type Status = { tone: 'ok' | 'warn'; text: string } | null;
 
-const WHY_NOT: Record<Exclude<LibraryTab, 'media' | 'text' | 'key'>, string> = {
+const WHY_NOT: Record<EffectTab, string> = {
   transitions:
-    'Crossfades and dips need two clips that touch on the same track; logos need a picture.',
+    'Crossfades and dips need two clips that touch on the same track; logos need a picture. Blocks always stay solid.',
   filters: 'Filters work on video, image and title clips.',
   speed: 'Speed works on video and audio clips (not stills or titles).',
   audio: 'The selected clips have no sound.',
@@ -149,9 +158,11 @@ function PresetPanel({ tab }: { tab: Exclude<LibraryTab, 'media' | 'key'> }) {
   const hint =
     tab === 'text'
       ? 'Click to add at the playhead, or drag onto the timeline.'
-      : selectedCount > 0
-        ? `Click to apply to the ${plural(selectedCount)} selected, or drag onto a clip.`
-        : 'Select clips on the timeline and click, or drag onto a clip.';
+      : tab === 'blocks'
+        ? 'Click to cover part of the picture from the playhead on. In the viewer, drag the block to move it and its edges to stretch it.'
+        : selectedCount > 0
+          ? `Click to apply to the ${plural(selectedCount)} selected, or drag onto a clip.`
+          : 'Select clips on the timeline and click, or drag onto a clip.';
 
   const run = (effect: ClipEffect) => {
     const tl = useTimelineStore.getState();
@@ -180,7 +191,12 @@ function PresetPanel({ tab }: { tab: Exclude<LibraryTab, 'media' | 'key'> }) {
   const addText = (preset: TextPreset) => {
     useTimelineStore.getState().addTitle({ style: preset.style, name: preset.label });
     showOnTimeline();
-    setStatus({ tone: 'ok', text: `${preset.label} added — edit its text in the Clip panel.` });
+    setStatus({
+      tone: 'ok',
+      text: preset.style.block
+        ? `${preset.label} added — drag it over what you want to hide.`
+        : `${preset.label} added — edit its text in the Clip panel.`,
+    });
   };
 
   return (
@@ -190,8 +206,8 @@ function PresetPanel({ tab }: { tab: Exclude<LibraryTab, 'media' | 'key'> }) {
       </div>
       <p className="library-hint">{hint}</p>
       <div className={`tile-grid ${tab}`}>
-        {tab === 'text'
-          ? TEXT_PRESETS.map((p) => (
+        {tab === 'text' || tab === 'blocks'
+          ? (tab === 'text' ? TEXT_PRESETS : BLOCK_PRESETS).map((p) => (
               <Tile
                 key={p.id}
                 drag={{ type: 'text', id: p.id }}
@@ -329,7 +345,8 @@ function BannerPreview({ style }: { style: TitleStyle }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void bannerThumb(style, 220, 124).then((url) => live && setSrc(url));
+    const draw = style.block ? blockThumb : bannerThumb;
+    void draw(style, 220, 124).then((url) => live && setSrc(url));
     return () => {
       live = false;
     };
@@ -352,7 +369,7 @@ function TextFxPreview({ style }: { style: TitleStyle }) {
 
 function TextPreview({ preset }: { preset: TextPreset }) {
   const s = useMemo(() => ({ ...DEFAULT_TITLE, ...preset.style }), [preset]);
-  if (isBanner(s)) return <BannerPreview style={s} />;
+  if (isBanner(s) || s.block) return <BannerPreview style={s} />;
   if (textFxDef(s)) return <TextFxPreview style={s} />;
   return (
     <div className={`text-sample ${s.position}`}>

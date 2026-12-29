@@ -260,7 +260,11 @@ function drawClip(
     ctx.font = '11px system-ui, "Segoe UI", sans-serif';
     ctx.textBaseline = 'top';
     const label =
-      clip.kind === 'title' ? `T  ${clip.title?.text.split('\n')[0] || 'Title'}` : clip.name;
+      clip.kind !== 'title'
+        ? clip.name
+        : clip.title?.block
+          ? `▬  ${clip.title.text.split('\n')[0] || clip.name}`
+          : `T  ${clip.title?.text.split('\n')[0] || 'Title'}`;
     const speed = speedOf(clip);
     // The speed badge only shows when there's room; don't squeeze the name for it otherwise.
     const badges = [clip.chromaKey ? 'KEY' : '', speed !== 1 ? `${Math.round(speed * 100)}%` : '']

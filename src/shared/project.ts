@@ -1,11 +1,12 @@
 import { isBannerTemplate } from './banner';
 import { isTextFxTemplate } from './textFx';
+import { isBlockStyle } from './block';
 import type { MediaKind } from './media';
 import type { Timeline } from './timeline';
 import { isHexColor } from './chromaKey';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 8;
+export const PROJECT_VERSION = 9;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -156,6 +157,13 @@ function validateTitle(t: unknown, w: string) {
     !isTextFxTemplate(t['template'])
   )
     fail(`${w}.template`, 'is not a title design');
+  if (t['block'] !== undefined) {
+    const b = t['block'];
+    if (!isObj(b)) fail(`${w}.block`, 'must be an object');
+    if (!isBlockStyle(b['style'])) fail(`${w}.block.style`, 'is not a block style');
+    for (const k of ['x', 'y']) num(b[k], `${w}.block.${k}`, 0, 1);
+    for (const k of ['w', 'h']) num(b[k], `${w}.block.${k}`, 0.001, 1);
+  }
 }
 
 /** Effect fields added in format 2. All optional. */
@@ -235,6 +243,8 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   (p) => ({ ...p, version: 7 }),
   // 7 → 8: animated text effects (more `title.template` values). Only the version changes.
   (p) => ({ ...p, version: 8 }),
+  // 8 → 9: blocks (`title.block`). Only the version changes.
+  (p) => ({ ...p, version: 9 }),
 ];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */

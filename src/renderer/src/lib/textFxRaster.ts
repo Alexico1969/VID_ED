@@ -129,7 +129,7 @@ function setText(ctx: Ctx, L: Layout) {
 }
 
 /** One character of the display face at (x, y); zeros are slashed, as in "F0rced". */
-function glyph(ctx: Ctx, ch: string, x: number, y: number, px: number) {
+export function slashedGlyph(ctx: Ctx, ch: string, x: number, y: number, px: number) {
   ctx.fillText(ch, x, y);
   if (ch !== '0') return;
   ctx.save();
@@ -311,16 +311,16 @@ function drawDecrypt(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextF
       ctx.scale(fit, 1);
       darkShadow(ctx, px);
       ctx.fillStyle = blend(RED, '#ff8a5c', hash(c.i + tick * 3.3));
-      glyph(ctx, ch, 0, 0, px);
+      slashedGlyph(ctx, ch, 0, 0, px);
       ctx.restore();
     } else {
       const flash = Math.exp(-7 * cracked);
       darkShadow(ctx, px);
       ctx.fillStyle = blend(style.color, '#ffffff', flash);
-      glyph(ctx, c.ch, c.x, c.y, px);
+      slashedGlyph(ctx, c.ch, c.x, c.y, px);
       if (flash > 0.03) {
         glow(ctx, `rgba(255, 90, 40, ${flash})`, px * 0.5);
-        glyph(ctx, c.ch, c.x, c.y, px);
+        slashedGlyph(ctx, c.ch, c.x, c.y, px);
       }
     }
   }
@@ -371,11 +371,11 @@ function drawLock(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
     ctx.globalAlpha = ta;
     darkShadow(ctx, px);
     ctx.fillStyle = blend(style.color, RED, since < 0 ? 0.8 : 0);
-    glyph(ctx, c.ch, c.x, c.y, px);
+    slashedGlyph(ctx, c.ch, c.x, c.y, px);
     if (flash > 0.03) {
       glow(ctx, `rgba(255, 60, 20, ${flash})`, px * 0.6);
       ctx.fillStyle = `rgba(255, 255, 255, ${flash})`;
-      glyph(ctx, c.ch, c.x, c.y, px);
+      slashedGlyph(ctx, c.ch, c.x, c.y, px);
     }
   }
 
@@ -446,7 +446,7 @@ function drawTorch(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxM
       ctx.globalAlpha = 1 - smooth(span(b, 0.35, 1));
       glow(ctx, `rgba(255, 90, 20, ${Math.min(1, b * 3)})`, px * 0.5 * b);
       ctx.fillStyle = blend(style.color, b < 0.5 ? '#ffb050' : '#d83008', b * 1.8);
-      glyph(ctx, c.ch, c.x, c.y - px * 0.12 * b * b, px);
+      slashedGlyph(ctx, c.ch, c.x, c.y - px * 0.12 * b * b, px);
       continue;
     }
     const cut = m.part === 'in' ? span(m.u, at * 0.42, at * 0.42 + 0.3) : 1;
@@ -459,10 +459,10 @@ function drawTorch(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxM
         heat > 0.6
           ? blend('#ff8a24', '#fff3d8', (heat - 0.6) / 0.4)
           : blend(style.color, '#ff8a24', heat / 0.6);
-      glyph(ctx, c.ch, c.x, c.y, px);
+      slashedGlyph(ctx, c.ch, c.x, c.y, px);
       if (heat > 0) {
         glow(ctx, `rgba(255, 100, 20, ${heat})`, px * 0.55);
-        glyph(ctx, c.ch, c.x, c.y, px);
+        slashedGlyph(ctx, c.ch, c.x, c.y, px);
       }
       continue;
     }
@@ -583,7 +583,7 @@ function drawWarp(ctx: Ctx, style: TitleStyle, W: number, H: number, m: TextFxMo
     ctx.scale(p.k, p.k);
     darkShadow(ctx, px);
     ctx.fillStyle = blend(style.color, '#ffffff', Math.min(1, away * 6));
-    glyph(ctx, c.ch, 0, 0, px);
+    slashedGlyph(ctx, c.ch, 0, 0, px);
     ctx.restore();
   }
 

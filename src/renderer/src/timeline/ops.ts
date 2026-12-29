@@ -20,11 +20,13 @@ import { trackKindFor } from '@shared/timeline';
 import { MAX_LOGO_US } from '@shared/logoTransition';
 import { isBanner } from '@shared/banner';
 import { textFxDef } from '@shared/textFx';
+import { clampRect } from '@shared/block';
 import { normalizeKey, type ChromaKey } from '@shared/chromaKey';
 import {
   clamp,
   cropKeyframes,
   DEFAULT_TITLE,
+  segments,
   isNeutralColor,
   MAX_DB,
   MAX_SPEED,
@@ -462,6 +464,77 @@ export const titleDuration = (style: Partial<TitleStyle> | undefined) =>
     ? BANNER_DURATION_US
     : TITLE_DURATION_US;
 
+/** Length of a new block with no footage under it. */
+export const BLOCK_DURATION_US = 5_000_000;
+
+/**
+ * Where a new block starting at `start` goes: until the end of the footage under it (so it
+ * can't stop early by accident), on the lowest free track above everything shown meanwhile.
+ * `trackId` is null when that needs a new track on top.
+ */
+export function blockSlot(
+  tl: Timeline,
+  start: Us,
+): { start: Us; duration: Us; trackId: string | null } {
+  const at = Math.max(0, quantize(start, tl.fps));
+  const under = segments(tl).filter(
+    (s) => (s.clip.kind === 'video' || s.clip.kind === 'image') && s.start <= at && at < s.end,
+  );
+  const frame = frameDuration(tl.fps);
+  const end =
+    under.length > 0
+      ? quantize(Math.ceil(Math.max(...under.map((s) => s.end)) / frame - 1e-6) * frame, tl.fps)
+      : quantize(at + BLOCK_DURATION_US, tl.fps);
+  const duration = Math.max(quantize(frame, tl.fps), end - at);
+  const tracks = tracksOfKind(tl, 'video'); // top first
+  const busy = tracks.findIndex((t) =>
+    tl.clips.some((c) => c.trackId === t.id && c.start < at + duration && clipEnd(c) > at),
+  );
+  // With nothing there yet, leave the bottom track for footage.
+  const track = busy < 0 ? tracks[Math.max(0, tracks.length - 2)] : tracks[busy - 1];
+  return { start: at, duration, trackId: track?.id ?? null };
+}
+
+/** Adds a block in its slot, shifted a little if another one already sits in the same place. */
+function addBlock(
+  tl: Timeline,
+  start: Us,
+  newId: IdFactory,
+  opts: { style?: Partial<TitleStyle>; name?: string },
+): { timeline: Timeline; clipId: string } {
+  const slot = blockSlot(tl, start);
+  let next = tl;
+  let trackId = slot.trackId;
+  if (!trackId) {
+    next = addTrack(tl, 'video', newId);
+    trackId = tracksOfKind(next, 'video')[0]!.id;
+  }
+  const shown = tl.clips.filter(
+    (c) => c.title?.block && c.start < slot.start + slot.duration && clipEnd(c) > slot.start,
+  );
+  let block = opts.style!.block!;
+  const taken = () =>
+    shown.some(
+      ({ title }) =>
+        Math.abs(title!.block!.x - block.x) < 0.01 && Math.abs(title!.block!.y - block.y) < 0.01,
+    );
+  for (let i = 0; i < 12 && taken(); i++)
+    block = { ...block, ...clampRect({ ...block, x: block.x + 0.03, y: block.y + 0.04 }) };
+  const clip: Clip = {
+    id: newId(),
+    trackId,
+    mediaId: '',
+    name: opts.name ?? 'Block',
+    kind: 'title',
+    start: slot.start,
+    in: 0,
+    duration: slot.duration,
+    sourceDuration: null,
+    title: { ...DEFAULT_TITLE, ...opts.style, block },
+  };
+  return { timeline: placeClips(next, [clip], newId), clipId: clip.id };
+}
+
 /** Adds a title on the top video track at `start` (overwriting what's there). */
 export function addTitle(
   tl: Timeline,
@@ -469,6 +542,7 @@ export function addTitle(
   newId: IdFactory = randomId,
   opts: { trackId?: string; style?: Partial<TitleStyle>; name?: string } = {},
 ): { timeline: Timeline; clipId: string } {
+  if (opts.style?.block) return addBlock(tl, start, newId, opts);
   const videoTracks = tracksOfKind(tl, 'video');
   const track = videoTracks.find((t) => t.id === opts.trackId) ?? videoTracks[0];
   if (!track) return { timeline: tl, clipId: '' };

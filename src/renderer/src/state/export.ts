@@ -8,6 +8,7 @@ import { renderBanners } from '../lib/bannerRaster';
 import { titlePng } from '../lib/titleRaster';
 import { isBanner } from '@shared/banner';
 import { textFxDef } from '@shared/textFx';
+import { blockPng } from '../lib/blockRaster';
 import { renderTextFx } from '../lib/textFxRaster';
 import type { ExportRequest } from '@shared/export';
 import { usePlaybackStore } from './playback';
@@ -116,7 +117,8 @@ export const useExportStore = create<ExportState>()((set, get) => ({
 export async function renderTitles(timeline: Timeline): Promise<Record<string, Uint8Array>> {
   const out: Record<string, Uint8Array> = {};
   for (const c of timeline.clips) {
-    if (c.kind === 'title' && c.title && !isBanner(c.title) && !textFxDef(c.title))
+    if (c.title?.block) out[c.id] = await blockPng(c.title, timeline.width, timeline.height);
+    else if (c.kind === 'title' && c.title && !isBanner(c.title) && !textFxDef(c.title))
       out[c.id] = await titlePng(c.title, timeline.width, timeline.height);
   }
   return out;

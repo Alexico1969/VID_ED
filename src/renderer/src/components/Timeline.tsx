@@ -16,6 +16,7 @@ import { applyEffect, cutFor, effectById, textPresetById, type Side } from '../l
 import { effectContext, useMediaStore, type MediaItem } from '../state/media';
 import { usePlaybackStore } from '../state/playback';
 import { mediaSource, useTimelineStore, type EditMode } from '../state/timeline';
+import { blockSlot } from '../timeline/ops';
 import { showOnTimeline, useUiStore, type LibraryDrag } from '../state/ui';
 import { drawTimeline, type ClipAssets } from '../timeline/draw';
 import {
@@ -463,13 +464,25 @@ export function Timeline() {
       const points = snapping && !e.altKey ? snapPoints(timeline, playheadUs, new Set()) : [];
       const hit = findSnap([raw, raw + duration], points, snapThreshold);
       const start = Math.max(0, raw + (hit?.shift ?? 0));
+      if (preset.style.block) {
+        // Blocks pick their own track and length.
+        const slot = blockSlot(timeline, start);
+        const top = tracksOfKind(timeline, 'video')[0]!.id;
+        setGhost({ ...slot, trackId: slot.trackId ?? top, name: preset.label });
+        return;
+      }
       setGhost({ trackId: track.id, start, duration, name: preset.label });
       return;
     }
     const effect = effectById(drag.id);
     const hit = hitTest(timeline, rows, view, x, y);
     const ctx = effectContext(items);
-    if (!effect || hit.type !== 'clip' || !effect.accepts(hit.clip, timeline, ctx)) {
+    if (
+      !effect ||
+      hit.type !== 'clip' ||
+      !effect.accepts(hit.clip, timeline, ctx) ||
+      (hit.clip.title?.block && effect.tab === 'transitions')
+    ) {
       effectTarget.current = null;
       setGhost(null);
       return;

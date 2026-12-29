@@ -9,6 +9,7 @@ import {
   effectById,
   LIBRARY_TABS,
   TEXT_PRESETS,
+  BLOCK_PRESETS,
   type EffectContext,
 } from './library';
 
@@ -37,10 +38,16 @@ describe('library catalogue', () => {
   it('has unique ids and something in every tab', () => {
     const ids = CLIP_EFFECTS.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
+    const adds = [...TEXT_PRESETS, ...BLOCK_PRESETS].map((p) => p.id);
+    expect(new Set(adds).size).toBe(adds.length);
     for (const tab of LIBRARY_TABS.map((t) => t.id)) {
       if (tab === 'media' || tab === 'key') continue; // the key tab is a panel, not presets
       const n =
-        tab === 'text' ? TEXT_PRESETS.length : CLIP_EFFECTS.filter((e) => e.tab === tab).length;
+        tab === 'text'
+          ? TEXT_PRESETS.length
+          : tab === 'blocks'
+            ? BLOCK_PRESETS.length
+            : CLIP_EFFECTS.filter((e) => e.tab === tab).length;
       expect(n, tab).toBeGreaterThan(0);
     }
   });

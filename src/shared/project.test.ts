@@ -1,3 +1,4 @@
+import { DEFAULT_TITLE } from './effects';
 import { isTextFxTemplate } from './textFx';
 import { describe, expect, it } from 'vitest';
 import {
@@ -241,6 +242,19 @@ describe('format 6', () => {
         ),
       ),
     ).toThrow('title.template');
+  });
+
+  it('format 9: checks blocks', () => {
+    const withBlock = (block: unknown) =>
+      mutate((p) => {
+        const c = p.timeline.clips[0];
+        c.kind = 'title';
+        c.title = { ...DEFAULT_TITLE, block };
+      });
+    const block = { style: 'steel', x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
+    expect(parseProject(withBlock(block)).timeline.clips[0]!.title!.block).toEqual(block);
+    expect(() => parseProject(withBlock({ ...block, style: 'glass' }))).toThrow(/block style/);
+    expect(() => parseProject(withBlock({ ...block, w: 2 }))).toThrow(/block\.w/);
   });
 
   it('format 8: keeps text effects', () => {
