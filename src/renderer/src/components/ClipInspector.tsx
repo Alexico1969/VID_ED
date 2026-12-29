@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { bannerDesign } from '@shared/banner';
+import { TEXT_FX, textFxDef } from '@shared/textFx';
 import { STINGERS } from '@shared/stinger';
 import { MAX_LOGO_US } from '@shared/logoTransition';
 import {
@@ -12,7 +13,7 @@ import {
   speedOf,
   transitionHalf,
 } from '@shared/effects';
-import type { Clip, ClipColor, TitlePosition } from '@shared/timeline';
+import type { Clip, ClipColor, TextFxTemplate, TitlePosition } from '@shared/timeline';
 import { formatDuration } from '../lib/format';
 import { formatTimecode, frameAt } from '../lib/timecode';
 import { itemForMedia, useMediaStore } from '../state/media';
@@ -278,13 +279,34 @@ function TitleSection({ clip }: { clip: Clip }) {
         key ? `${clip.id}:title:${key}` : undefined,
       );
   const banner = bannerDesign(title);
+  const fx = textFxDef(title);
   return (
-    <Section title={banner ? banner.label : 'Title'}>
+    <Section title={banner?.label ?? (fx ? 'Text effect' : 'Title')}>
       {banner && (
         <p className="hint">
           Line 1 is the main text, line 2 an optional smaller line. Leave it empty for just the logo
           and banner.
         </p>
+      )}
+      {fx && (
+        <>
+          <div className="field-row">
+            <label>
+              Effect{' '}
+              <select
+                value={title.template}
+                onChange={(e) => set({ template: e.target.value as TextFxTemplate })}
+              >
+                {Object.entries(TEXT_FX).map(([id, d]) => (
+                  <option key={id} value={id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="hint">{fx.hint}</p>
+        </>
       )}
       <textarea
         className="title-text"
@@ -334,6 +356,11 @@ function TitleSection({ clip }: { clip: Clip }) {
             {banner.textLabel}
           </button>
         )}
+        {fx && title.color !== fx.color && (
+          <button className="btn" onClick={() => set({ color: fx.color })}>
+            Effect’s colour
+          </button>
+        )}
       </div>
       <div className="field-row">
         <label>
@@ -344,7 +371,7 @@ function TitleSection({ clip }: { clip: Clip }) {
           />{' '}
           Bold
         </label>
-        {!banner && (
+        {!banner && !fx && (
           <label>
             <input
               type="checkbox"

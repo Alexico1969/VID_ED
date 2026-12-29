@@ -7,6 +7,7 @@ import {
   type Segment,
 } from '@shared/effects';
 import { bannerFrames, isBanner } from '@shared/banner';
+import { textFxDef, textFxFrames } from '@shared/textFx';
 import { keyFilters } from '@shared/chromaKey';
 import { logoFrames, logoSpans } from '@shared/logoTransition';
 import { stingerDef, stingerSegments, STINGER_TRACK } from '@shared/stinger';
@@ -37,9 +38,11 @@ export interface LogoInput {
   first: number;
   count: number;
 }
-/** A banner title's animated parts on disk, as image sequences numbered from 0. */
+/** An animated title's parts on disk, as image sequences numbered from 0. */
 export interface BannerInput {
   intro: { pattern: string; count: number };
+  /** One turn of a hold that moves, repeated to fill it; without it the title PNG is held. */
+  hold?: { pattern: string; count: number };
   outro: { pattern: string; count: number };
 }
 const timelineEnd = (tl: Timeline) => Math.max(0, ...tl.clips.map((c) => c.start + c.duration));
@@ -164,14 +167,17 @@ export function buildExport(
   };
 
   /**
-   * Where a segment's picture comes from. Banner titles are their intro frames, the still hold
-   * (the title PNG, looped) and their outro frames, joined into one stream.
+   * Where a segment's picture comes from. Animated titles are their intro frames, the hold
+   * (the title PNG, or its loop of frames, repeated) and their outro frames, joined into one stream.
    */
   const videoSource = (seg: Segment): string => {
     const { clip } = seg;
-    const banner = clip.kind === 'title' && isBanner(clip.title) ? bannerInput(clip.id) : undefined;
+    const fx = clip.kind === 'title' && !!textFxDef(clip.title);
+    const animated = fx || (clip.kind === 'title' && isBanner(clip.title));
+    const banner = animated ? bannerInput(clip.id) : undefined;
     if (!banner) return `${addInput(seg)}:v:0`;
-    const f = bannerFrames(seg.end - seg.start, tl.fps);
+    const dur = seg.end - seg.start;
+    const f = fx ? textFxFrames(clip.title!, dur, tl.fps) : bannerFrames(dur, tl.fps);
     const parts: string[] = [];
     const sequence = (part: { pattern: string; count: number }) => {
       if (part.count === 0) return;
@@ -188,8 +194,10 @@ export function buildExport(
         rate,
         '-t',
         sec(hold * f.frame),
-        '-i',
-        titlePath(clip.id)!,
+        // (With -loop 1 a numbered pattern starts over after its last frame.)
+        ...(banner.hold?.count
+          ? ['-start_number', '0', '-i', banner.hold.pattern]
+          : ['-i', titlePath(clip.id)!]),
       );
       parts.push(`[${index++}:v:0]`);
     }

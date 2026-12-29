@@ -13,6 +13,8 @@ import {
 import { bannerThumb } from '../lib/bannerRaster';
 import { LOGO_URLS } from '../lib/logoRaster';
 import { isBanner } from '@shared/banner';
+import { textFxDef } from '@shared/textFx';
+import { textFxThumb } from '../lib/textFxRaster';
 import forcedEntryStinger from '../assets/stinger-forced-entry-3d.jpg';
 import molloyStinger from '../assets/stinger-molloy-3d.jpg';
 import { effectContext, itemForMedia, useMediaStore } from '../state/media';
@@ -194,7 +196,7 @@ function PresetPanel({ tab }: { tab: Exclude<LibraryTab, 'media' | 'key'> }) {
                 key={p.id}
                 drag={{ type: 'text', id: p.id }}
                 label={p.label}
-                title={`${p.label}: click to add at the playhead`}
+                title={`${p.label}: ${p.hint ? `${p.hint} Click` : 'click'} to add at the playhead`}
                 onClick={() => addText(p)}
               >
                 <TextPreview preset={p} />
@@ -339,9 +341,19 @@ function BannerPreview({ style }: { style: TitleStyle }) {
   );
 }
 
+function TextFxPreview({ style }: { style: TitleStyle }) {
+  const src = useMemo(() => textFxThumb(style, 220, 124), [style]);
+  return (
+    <div className="text-sample banner-sample">
+      <img src={src} alt="" draggable={false} />
+    </div>
+  );
+}
+
 function TextPreview({ preset }: { preset: TextPreset }) {
-  const s = { ...DEFAULT_TITLE, ...preset.style };
+  const s = useMemo(() => ({ ...DEFAULT_TITLE, ...preset.style }), [preset]);
   if (isBanner(s)) return <BannerPreview style={s} />;
+  if (textFxDef(s)) return <TextFxPreview style={s} />;
   return (
     <div className={`text-sample ${s.position}`}>
       <span

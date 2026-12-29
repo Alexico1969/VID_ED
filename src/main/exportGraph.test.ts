@@ -240,6 +240,26 @@ describe('buildExport banner titles', () => {
     expect(plan.graph).toContain('setpts=PTS+1.000000/TB');
   });
 
+  it('repeats a moving hold for text effects', () => {
+    const fx = { ...banner, title: { ...banner.title, template: 'fx-terminal' as const } };
+    const seq = (n: string, count: number) => ({ pattern: `C:\\${n}-%05d.png`, count });
+    const p = buildExport(
+      request([fx], { timeline: { ...emptyTimeline(), fps: { num: 30, den: 1 }, clips: [fx] } }),
+      lookup,
+      'g',
+      'o',
+      () => 'C:\\still.png',
+      undefined,
+      undefined,
+      () => ({ intro: seq('in', 25), hold: seq('hold', 60), outro: seq('out', 15) }),
+    );
+    const s = p.args.join(' ');
+    // "Hi" types in 25 frames, 15 to leave: 110 of 150 frames hold.
+    expect(s).toContain('-loop 1 -framerate 30/1 -t 3.666667 -start_number 0 -i C:\\hold-%05d.png');
+    expect(s).not.toContain('still.png');
+    expect(p.graph).toContain('concat=n=3:v=1:a=0');
+  });
+
   it('falls back to the still when the animation was not rendered', () => {
     const p = buildExport(req, lookup, 'g', 'o', () => 'C:\\hold.png');
     expect(p.args.join(' ')).toContain('-loop 1 -framerate 30/1 -t 5.000000 -i C:\\hold.png');

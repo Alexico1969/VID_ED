@@ -3,8 +3,16 @@
  * audio levels. Everything here is pure; applying a preset is one timeline edit (one undo step).
  */
 import { BANNERS } from '@shared/banner';
+import { TEXT_FX } from '@shared/textFx';
 import { MIN_DB, NEUTRAL_COLOR } from '@shared/effects';
-import type { Clip, ClipColor, LogoBrand, Timeline, TitleStyle } from '@shared/timeline';
+import type {
+  Clip,
+  ClipColor,
+  LogoBrand,
+  TextFxTemplate,
+  Timeline,
+  TitleStyle,
+} from '@shared/timeline';
 import { clipsOnTrack, setSpeed, updateClip } from '../timeline/ops';
 
 export type LibraryTab = 'media' | 'text' | 'transitions' | 'filters' | 'key' | 'speed' | 'audio';
@@ -25,6 +33,14 @@ export interface TextPreset {
   id: string;
   label: string;
   style: Partial<TitleStyle> & { text: string };
+  /** Shown on hover. */
+  hint?: string;
+}
+
+function textFx(template: TextFxTemplate, text: string, size: number): TextPreset {
+  const { label, hint, color } = TEXT_FX[template];
+  const style = { text, size, color, position: 'center', bold: true, template } as const;
+  return { id: template, label, hint, style };
 }
 
 export const TEXT_PRESETS: readonly TextPreset[] = [
@@ -52,6 +68,11 @@ export const TEXT_PRESETS: readonly TextPreset[] = [
       template: 'forced-entry-banner',
     },
   },
+  textFx('fx-terminal', 'INCOMING TRANSMISSION', 0.06),
+  textFx('fx-decrypt', 'ACCESS GRANTED', 0.1),
+  textFx('fx-lock', 'TARGET LOCKED', 0.09),
+  textFx('fx-torch', 'F0RCED ENTRY', 0.13),
+  textFx('fx-warp', 'ENTERING WARP', 0.11),
   { id: 'title', label: 'Title', style: { text: 'Title', size: 0.09, position: 'center' } },
   {
     id: 'headline',

@@ -1,10 +1,11 @@
 import { isBannerTemplate } from './banner';
+import { isTextFxTemplate } from './textFx';
 import type { MediaKind } from './media';
 import type { Timeline } from './timeline';
 import { isHexColor } from './chromaKey';
 
 export const PROJECT_FORMAT = 'videoed-project';
-export const PROJECT_VERSION = 7;
+export const PROJECT_VERSION = 8;
 export const PROJECT_EXTENSION = 'vedproj';
 
 /** What a project remembers about each media file, enough to find and check it again. */
@@ -149,7 +150,11 @@ function validateTitle(t: unknown, w: string) {
     fail(`${w}.position`, 'is not a position');
   if (typeof t['bold'] !== 'boolean') fail(`${w}.bold`, 'must be true or false');
   if (typeof t['background'] !== 'boolean') fail(`${w}.background`, 'must be true or false');
-  if (t['template'] !== undefined && !isBannerTemplate(t['template']))
+  if (
+    t['template'] !== undefined &&
+    !isBannerTemplate(t['template']) &&
+    !isTextFxTemplate(t['template'])
+  )
     fail(`${w}.template`, 'is not a title design');
 }
 
@@ -228,6 +233,8 @@ const MIGRATIONS: Array<(p: Json) => Json> = [
   (p) => ({ ...p, version: 6 }),
   // 6 → 7: F0rced Entry branding (`logoBrand`, a second banner). Optional; only the version changes.
   (p) => ({ ...p, version: 7 }),
+  // 7 → 8: animated text effects (more `title.template` values). Only the version changes.
+  (p) => ({ ...p, version: 8 }),
 ];
 
 /** Parses, migrates and validates project JSON. Throws ProjectError with a readable message. */

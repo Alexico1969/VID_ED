@@ -42,6 +42,9 @@ export type LogoBrand = 'forced-entry';
 /** Animated banner designs (see @shared/banner). */
 export type BannerTemplate = 'molloy-banner' | 'forced-entry-banner';
 
+/** Animated text effects (see @shared/textFx). */
+export type TextFxTemplate = 'fx-terminal' | 'fx-decrypt' | 'fx-lock' | 'fx-torch' | 'fx-warp';
+
 export type TitlePosition = 'center' | 'lower-third' | 'top';
 
 export interface TitleStyle {
@@ -55,7 +58,7 @@ export interface TitleStyle {
   /** Draw a translucent box behind the text. */
   background: boolean;
   /** An animated design instead of plain text (see @shared/banner); position and box don't apply. */
-  template?: BannerTemplate;
+  template?: BannerTemplate | TextFxTemplate;
 }
 
 export interface Clip {

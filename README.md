@@ -74,7 +74,7 @@ Select one clip on the timeline to edit it in the **Clip** inspector (right pane
 Preview and export use the same maths (render segments, envelopes and CSS-filter colour formulas
 in `src/shared/effects.ts`), and titles are rasterised once by the app for both, so what you
 see is what you export. Slider drags undo as a single step. Projects with effects are saved in
-format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles, format 7 F0rced Entry branding); older builds refuse newer files rather than dropping what they don’t understand.
+format 2 (format 3 adds markers, format 4 logo transitions and stingers, format 5 chroma keys, format 6 banner titles, format 7 F0rced Entry branding, format 8 text effects); older builds refuse newer files rather than dropping what they don’t understand.
 
 ## Built-in clips
 
@@ -88,14 +88,14 @@ files in `assets/clips` and rebuild (`npm.cmd run dist`).
 The strip on the far left switches the panel next to it between **Media** (the bin) and
 ready-made presets (`src/renderer/src/lib/library.ts`):
 
-| Tab         | Presets                                                                                                        |
-| ----------- | -------------------------------------------------------------------------------------------------------------- |
-| Text        | Molloy banner, F0rced Entry banner, title, headline, lower third, subtitle, top caption, callout, chapter, end |
-| Transitions | Crossfade 0.5/1/2 s, 3D logo and logo 1/2 s (Molloy and F0rced Entry), dip to black, fades, remove             |
-| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy                       |
-| Chroma key  | Settings panel for the selected clip (see below)                                                               |
-| Speed       | 0.25× to 4×                                                                                                    |
-| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                                         |
+| Tab         | Presets                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Text        | Molloy banner, F0rced Entry banner, five text effects, title, headline, lower third, subtitle, top caption, callout, chapter, end |
+| Transitions | Crossfade 0.5/1/2 s, 3D logo and logo 1/2 s (Molloy and F0rced Entry), dip to black, fades, remove                                |
+| Filters     | Original, black & white, noir, vivid, warm, vintage, sepia, faded, bright, moody, dreamy                                          |
+| Chroma key  | Settings panel for the selected clip (see below)                                                                                  |
+| Speed       | 0.25× to 4×                                                                                                                       |
+| Audio       | Mute, −12, −6, 0 and +6 dB (replaces volume keyframes)                                                                            |
 
 Click a preset to apply it to the selected timeline clips (text is added at the playhead), or
 drag it onto a clip. Dropped on a clip, a cut transition goes on the cut nearest the cursor. Each
@@ -114,6 +114,13 @@ black and red):
   inspector can switch an existing transition between the two logos.
 - **Text:** _F0rced Entry_ banner, same layout and animation as the Molloy one. Banner designs are
   colour tables in `src/shared/banner.ts`.
+
+- **Text effects:** _Terminal_ (typed on a monitor with a blinking block cursor), _Decrypt_
+  (scrambled characters resolve), _Target lock_ (brackets lock on), _Torch cut_ (letters burnt
+  out by a torch) and _Warp in_ (letters drop out of warp). Text, size, colour and position are
+  editable, and the Clip inspector can switch effects. Timing is in `src/shared/textFx.ts`,
+  drawing in `src/renderer/src/lib/textFxRaster.ts`. The export renders the intro, one turn of
+  the hold's loop and the outro as frames, and FFmpeg repeats the loop.
 
 The sources are in `assets/source/forced-entry`. Run from the repo root (needs Python with numpy
 and Pillow, Blender and FFmpeg):

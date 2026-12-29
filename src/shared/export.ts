@@ -154,10 +154,10 @@ export interface ExportRequest {
   /** Title clips rendered by the app at sequence size: clip id → PNG bytes. */
   titles?: Record<string, Uint8Array>;
   /**
-   * Animated banner titles (see @shared/banner): intro and outro frames as PNGs, at sequence
-   * size. Their still middle comes in `titles`.
+   * Animated titles (see @shared/banner and @shared/textFx): intro and outro frames as PNGs, at
+   * sequence size. `hold` is one turn of a middle that moves; a still one comes in `titles`.
    */
-  banners?: Record<string, { intro: Uint8Array[]; outro: Uint8Array[] }>;
+  banners?: Record<string, { intro: Uint8Array[]; hold?: Uint8Array[]; outro: Uint8Array[] }>;
   /**
    * Logo transitions rendered by the app at the output size: clip id → the first sequence frame
    * they cover and one PNG per frame from there.

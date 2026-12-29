@@ -61,7 +61,7 @@ export class Exporter {
           count: logo.frames.length,
         });
       }
-      // Banner titles: intro and outro frames as image sequences (their hold is a title PNG).
+      // Animated titles as image sequences (a hold that stands still is a title PNG instead).
       const bannerFiles = new Map<string, BannerInput>();
       for (const [clipId, banner] of Object.entries(req.banners ?? {})) {
         const n = bannerFiles.size;
@@ -76,6 +76,7 @@ export class Exporter {
         };
         bannerFiles.set(clipId, {
           intro: await write('in', banner.intro),
+          hold: banner.hold && (await write('hold', banner.hold)),
           outro: await write('out', banner.outro),
         });
       }

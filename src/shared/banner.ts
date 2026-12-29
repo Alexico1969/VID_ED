@@ -78,7 +78,7 @@ export const isBannerTemplate = (v: unknown): v is BannerTemplate =>
 
 /** The design of a banner title, or undefined for plain titles. */
 export const bannerDesign = (s: TitleStyle | undefined): BannerDesign | undefined =>
-  s?.template && BANNERS[s.template];
+  isBannerTemplate(s?.template) ? BANNERS[s.template] : undefined;
 
 export const BANNER_IN_US = 1_400_000;
 export const BANNER_OUT_US = 700_000;

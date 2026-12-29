@@ -4,6 +4,8 @@ import { cssFilter, gainAt, opacityAt, speedOf, type Segment } from '@shared/eff
 import { logoProgress, logoSpans, logoStateAt } from '@shared/logoTransition';
 import type { StingerTable } from '@shared/stinger';
 import type { Timeline, Us } from '@shared/timeline';
+import { textFxDef } from '@shared/textFx';
+import { textFxCanvas } from '../lib/textFxRaster';
 import { bannerCanvas } from '../lib/bannerRaster';
 import { drawLogo, logoImage } from '../lib/logoRaster';
 import { titleCanvas } from '../lib/titleRaster';
@@ -475,7 +477,16 @@ export class TimelineEngine {
               seg.end - seg.start,
               logoImage(banner.brand, () => this.requestFrame()),
             )
-          : titleCanvas(clip.title, tl.width, tl.height);
+          : textFxDef(clip.title)
+            ? textFxCanvas(
+                clip.title,
+                tl.width,
+                tl.height,
+                this.timeUs - seg.start,
+                seg.end - seg.start,
+                tl.fps,
+              )
+            : titleCanvas(clip.title, tl.width, tl.height);
         ctx.drawImage(picture, 0, 0, W, H);
       } else if (!slot?.url) {
         ctx.restore();

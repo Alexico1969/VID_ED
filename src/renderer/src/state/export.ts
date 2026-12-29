@@ -7,6 +7,9 @@ import { useStingerStore } from './stingers';
 import { renderBanners } from '../lib/bannerRaster';
 import { titlePng } from '../lib/titleRaster';
 import { isBanner } from '@shared/banner';
+import { textFxDef } from '@shared/textFx';
+import { renderTextFx } from '../lib/textFxRaster';
+import type { ExportRequest } from '@shared/export';
 import { usePlaybackStore } from './playback';
 import { useProjectStore } from './project';
 import { useTimelineStore } from './timeline';
@@ -113,19 +116,23 @@ export const useExportStore = create<ExportState>()((set, get) => ({
 export async function renderTitles(timeline: Timeline): Promise<Record<string, Uint8Array>> {
   const out: Record<string, Uint8Array> = {};
   for (const c of timeline.clips) {
-    if (c.kind === 'title' && c.title && !isBanner(c.title))
+    if (c.kind === 'title' && c.title && !isBanner(c.title) && !textFxDef(c.title))
       out[c.id] = await titlePng(c.title, timeline.width, timeline.height);
   }
   return out;
 }
 
-/** Titles for an export request: plain titles as stills, banners as stills plus animation. */
+/** Titles for an export request: plain titles as stills, animated ones with their frames. */
 export async function renderAllTitles(timeline: Timeline) {
   const titles = await renderTitles(timeline);
-  const banners: Record<string, { intro: Uint8Array[]; outro: Uint8Array[] }> = {};
+  const banners: NonNullable<ExportRequest['banners']> = {};
   for (const [id, b] of Object.entries(await renderBanners(timeline))) {
     titles[id] = b.hold;
     banners[id] = { intro: b.intro, outro: b.outro };
+  }
+  for (const [id, fx] of Object.entries(await renderTextFx(timeline))) {
+    titles[id] = (fx.hold[0] ?? fx.intro.at(-1) ?? fx.outro[0])!;
+    banners[id] = fx;
   }
   return { titles, banners };
 }

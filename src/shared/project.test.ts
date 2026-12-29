@@ -1,3 +1,4 @@
+import { isTextFxTemplate } from './textFx';
 import { describe, expect, it } from 'vitest';
 import {
   PROJECT_FORMAT,
@@ -240,6 +241,12 @@ describe('format 6', () => {
         ),
       ),
     ).toThrow('title.template');
+  });
+
+  it('format 8: keeps text effects', () => {
+    expect(parseProject(mutate((p) => (p.version = 7))).version).toBe(PROJECT_VERSION);
+    expect(isTextFxTemplate('fx-terminal') && isTextFxTemplate('fx-warp')).toBe(true);
+    expect(isTextFxTemplate('toString')).toBe(false);
   });
 
   it('format 7: keeps F0rced Entry branding and rejects unknown logos', () => {
